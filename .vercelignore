@@ -1,0 +1,10 @@
+.work/
+.gitdata/
+.env*
+node_modules/
+dist/
+tests/
+tools/
+*.zip
+*.mp4
+*.webm
