@@ -91,3 +91,15 @@ test('a lone early frame survives gaps, and confidence and time outrank a lucky 
   assert.equal(picked.score,30)
   assert.equal(pickReading(picked,faint,1900,1500),picked)
 })
+
+test('the practice gate needs an upper-body signal, not an isolated forearm',()=>{
+  const p=[]
+  const pose={aspect:16/9,p}
+  p[13]=[.36,.45,.98]
+  p[15]=[.3,.6,.97]
+  assert.equal(framing(pose),'none')
+  p[11]=[.35,.2,.29]
+  assert.equal(framing(pose),'none')
+  p[11][2]=.96
+  assert.equal(framing(pose),'upper')
+})

@@ -1,9 +1,6 @@
 """Headless classroom and privacy regression tests.
 
-Requires Python Playwright and Chrome. With --sample PATH, supply the CC BY 4.0
-Mendeley Data V1 'Download All' archive. The separate local --flow suite uses
-FFmpeg to prepare temporary fake camera files and saves classroom screenshots
-under .work/round2. Neither suite needs a physical camera.
+Requires Python Playwright and Chrome. --flow uses FFmpeg with the public --sample archive.
 """
 import argparse
 from contextlib import contextmanager, nullcontext
@@ -151,15 +148,8 @@ def check(browser, url, args):
     assert page.locator('#choices button').count()==1
     assert page.evaluate("localStorage.getItem('poomsae.class.v1')") == 't1.86.1.0'
     page.keyboard.press('Enter')
-    page.wait_for_selector('#replay')
     page.wait_for_selector('#cameraInfo:text("허용")')
-    page.click('#steps')
-    page.locator('[data-index="17"]').click()
-    page.click('#next')
-    assert '0 / 18' in page.inner_text('#content')
-    assert '카메라가 꺼져' in page.inner_text('#content')
-    page.click('#restart')
-    page.wait_for_selector('#cameraInfo:text("허용")')
+    check_waiting(page)
     page.click('#back')
     page.goto(url+'/?lesson#class=d1.85.0')
     page.wait_for_selector('#title:text("고려")')
@@ -297,7 +287,6 @@ def check_drawing(page, overlay):
     if page.is_checked('#overlay') != overlay:
         toggle(page, '#overlay')
     assert page.is_checked('#overlay') == overlay
-    # Inspect the transparent drawing layer in the page. Only return a boolean.
     page.wait_for_function("""overlay => {
         const el = document.querySelector('#me')
         const pixels = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
@@ -316,6 +305,13 @@ def run_course(page):
     width = page.viewport_size['width']
     page.wait_for_selector('#camera', state='visible', timeout=60000)
     page.wait_for_selector('#camState:text("전신이 보여요")', timeout=60000)
+    page.wait_for_selector('#practice[data-state=countdown]')
+    flow_shot(page, 'countdown')
+    page.wait_for_selector('#practice[data-state=playing]')
+    page.focus('#run')
+    page.keyboard.press('Space')
+    page.wait_for_selector('#practice[data-state=paused]')
+    assert page.inner_text('#run').strip() == '이어 하기'
     check_mirror(page, True)
     toggle(page, '#mirror')
     check_mirror(page, False)
@@ -329,7 +325,6 @@ def run_course(page):
     page.click('#slow')
     assert page.get_attribute('#slow', 'aria-pressed') == 'true'
 
-    # Record changes in the page so even counts during screenshots are observed.
     page.evaluate(r"""() => {
         window.courseCounts = []
         const record = () => {
@@ -341,14 +336,6 @@ def run_course(page):
         window.courseObserver = new MutationObserver(record)
         courseObserver.observe(document.body, {subtree:true, childList:true, characterData:true})
     }""")
-    page.click('#run')
-    started = time.monotonic()
-    assert page.inner_text('#count').strip() == '동작 1 / 18'
-    flow_shot(page, 'countdown')
-    page.wait_for_timeout(max(0, 3200 - (time.monotonic() - started) * 1000))
-    page.focus('#run')
-    page.keyboard.press('Space')
-    assert page.inner_text('#run').strip() == '이어 하기'
     paused = page.inner_text('#count').strip()
     paused_move = page.evaluate('courseCounts.at(-1)')
     assert paused == f'동작 {paused_move} / 18'
@@ -387,7 +374,6 @@ def run_course(page):
     page.wait_for_function('n => courseCounts.at(-1) > n', arg=paused_move)
     page.click('#again')
     page.wait_for_selector('#count:text-is("동작 1 / 18")')
-    # Keep the observed restart, excluding the partial run from milestone checks.
     restart = page.evaluate('courseCounts.indexOf(1, 1)')
     assert restart > 0, page.evaluate('courseCounts')
     deadline = time.monotonic() + 80
@@ -397,7 +383,6 @@ def run_course(page):
         assert remaining > 0, 'Course exceeded 80 seconds'
         return max(1, int(remaining * 1000))
 
-    # A score can be brief.
     score_saved = False
     points = page.locator('#score').filter(has_text=re.compile(r'^\s*\d+(?:\.\d+)?\s*점?\s*$'))
     for move in (3, 9, 15):
@@ -450,6 +435,14 @@ def run_course(page):
         flow_shot(page, 'score')
 
 
+def check_waiting(page):
+    assert page.is_visible('#practice[data-state=waiting]')
+    assert page.eval_on_selector('#bar', 'bar => bar.value') == 0
+    assert not page.is_visible('#modal')
+    assert not page.is_visible('#demoOnly')
+    assert not page.is_visible('#next')
+
+
 def check_camera_errors(browser, url):
     for error, message in [('NotAllowedError', '허용|권한|거부'),
                            ('NotFoundError', '없|찾|연결|장치')]:
@@ -457,14 +450,23 @@ def check_camera_errors(browser, url):
             page.wait_for_function('() => window.cameraCalls === 1')
             page.locator('#cameraInfo').filter(has_text=re.compile(message)).wait_for(timeout=35000)
             assert page.evaluate("document.querySelector('#camera').srcObject === null")
+            page.wait_for_timeout(3400)
+            check_waiting(page)
             flow_shot(page, error)
+            page.click('#on')
+            page.wait_for_function('() => cameraCalls === 2')
+            check_waiting(page)
             if error == 'NotFoundError':
+                page.click('#back')
                 page.click('#demoOnly')
+                page.wait_for_selector('#viewerToggle:enabled')
                 for _ in range(60):
                     page.clock.fast_forward(1000)
-                    if page.is_visible('#restart'):
+                    if page.is_visible('#modal'):
                         break
                 assert '시범만 봤어요' in page.inner_text('#content')
+                assert page.evaluate('cameraCalls') == 2
+                assert not page.locator('#restart, .steps.results').count()
                 flow_shot(page, 'demo-only')
 
 

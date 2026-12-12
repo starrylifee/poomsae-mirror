@@ -21,8 +21,8 @@ function vector(pose,s,e){
 // Full-body evidence needs both lower legs. A passing kick alone is not enough.
 export function framing(pose){
   if(!valid(pose))return 'none'
-  const seen=bones=>bones.some(([s,e])=>vector(pose,s,e))
-  if(!seen(groups[0])&&!seen(groups[2])&&!vector(pose,11,12))return 'none'
+  // A forearm at the edge of an otherwise empty image cannot start a course.
+  if(![[11,12],[11,13],[12,14],...groups[2]].some(([s,e])=>vector(pose,s,e)))return 'none'
   return vector(pose,25,27)&&vector(pose,26,28)&&[23,24].some(i=>inFrame(pose,i))
     ? 'full' : 'upper'
 }

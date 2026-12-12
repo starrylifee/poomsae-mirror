@@ -37,7 +37,20 @@ em{height:1em;width:1px;background:#c2cad7;margin:0 .85em}
 .intro .actions{margin-top:clamp(22px,4.1dvh,54px);font-size:clamp(18px,1.56vw,28px);gap:.55em}
 .intro button{min-height:2.9em;white-space:nowrap}
 #whole{padding-inline:1em}
-#watch{color:#243552;padding-inline:.36em;font-size:.92em}
+.viewing{display:flex;align-items:center;gap:1.6em;margin-top:.55rem}
+.viewing button{padding-inline:0;color:var(--blue);min-height:44px}
+#watch{color:#425069}
+#viewer{display:flex;flex-direction:column;padding:1rem 0;gap:1rem}
+#viewerCanvas{transform:scaleX(-1)}
+#viewerTitle{max-width:50%}
+#viewerCount,#viewer>div>strong{color:var(--blue)}
+#viewerCredit{font-size:.84rem;color:var(--muted)}
+#viewerCredit a{min-height:0;text-decoration:underline}
+#viewerMove{overflow-wrap:anywhere}
+#viewer .actions{flex-wrap:wrap}
+#viewer .actions button{flex:1;padding-inline:.52em}
+#practice[data-state=suspended] #hint{font-weight:700;color:#9a2d29}
+#practice[data-state=waiting] #bar{accent-color:var(--muted)}
 .art{width:50%;height:96%;object-fit:contain;position:absolute;right:1%;top:2%}
 .library{border-top:2px solid var(--ink)}
 .tabs{gap:1.65rem;padding:.8rem 0}
@@ -167,8 +180,6 @@ dialog button:has(>i:only-child){padding:.55rem}
 .results strong{justify-self:end;text-align:right}
 .results small{display:block;font-size:.8em;color:var(--blue)}
 #content .scope{color:var(--blue);font-weight:700}
-#practice:has(#demoOnly:not([hidden])) .bottom .actions{flex-wrap:wrap}
-#practice:has(#demoOnly:not([hidden])) .bottom button{padding-inline:.82em}
 .helpText h3,.policy h2{margin:1.3em 0 .45em}
 .helpText h3:first-child{margin-top:0}
 .helpText p+p,.policy p+p{margin-top:.75em}
@@ -185,7 +196,7 @@ dialog button:has(>i:only-child){padding:.55rem}
 button:not(:disabled):hover{background:#e8eef7;color:var(--ink)}
 button.primary:hover,#choices button:hover,#allowed button:hover,.seg button:hover{background:#103d7a;color:white}
 .primary.stop:hover{background:#861c28}
-a:hover,#watch:hover,#sequence:hover{color:var(--blue);text-decoration:underline;text-underline-offset:.24em}
+a:hover,.viewing button:hover,#watch:hover,#sequence:hover{color:var(--blue);text-decoration:underline;text-underline-offset:.24em}
 }
 @media(max-width:1150px){
 .wrap{width:94%}
@@ -250,6 +261,9 @@ nav svg{width:1.16em}
 #home{padding-bottom:1rem}
 .hero{display:flex;flex-direction:column-reverse;justify-content:center;padding:1em 0}
 .intro{padding:0;align-self:stretch}
+.viewing{justify-content:center;margin-top:0}
+#viewer .studio aside{display:flex}
+#viewer .legend{left:auto;right:.6em;top:1em}
 .art{position:relative;align-self:center;height:clamp(165px,26dvh,310px);width:100%;right:0}
 .kicker{font-size:.95rem;justify-content:center}
 #title{text-align:center;font-size:48px}

@@ -30,7 +30,10 @@
       <div class="actions">
         <button class="primary" id="whole">처음부터 끝까지 <i data-icon="arrow"></i></button>
         <button class="outline" id="start">한 동작씩</button>
-        <button id="watch"><i data-icon="play"></i>시범 영상</button>
+      </div>
+      <div class="viewing">
+        <button id="demoOnly"><i data-icon="play"></i>시범만 보기</button>
+        <button id="watch">국기원 영상</button>
       </div>
     </div>
     <img class="art" src="/dobok.svg" alt="큰 태극 앞에서 옆차기를 하는 도복 차림 수련자">
@@ -40,6 +43,25 @@
     <button id="sequence"><i data-icon="list"></i>동작 순서</button></div>
     <div id="choices" aria-label="연습할 품새"></div>
   </div>
+</section>
+<section id="viewer" hidden>
+  <div class="row"><button id="viewerBack"><i data-icon="back"></i>품새 다시 고르기</button><strong>시범만 보기</strong></div>
+  <div class="studio">
+    <div class="view sample">
+      <h3 id="viewerTitle"></h3><span class="legend">파란 선은 내 왼쪽</span>
+      <canvas id="viewerCanvas" aria-label="동작별 시범"></canvas>
+      <div id="viewerMessage" class="empty" role="status"></div>
+    </div>
+    <aside>
+      <b id="viewerCount"></b>
+      <progress id="viewerBar" aria-label="시범 진행률"></progress>
+      <h2 id="viewerMove"></h2>
+      <div id="viewerStance" class="attributes"></div>
+      <p>카메라 없이 시범만 봐요.</p>
+      <div class="actions"><button id="viewerAgain" class="outline">처음부터</button><button id="viewerToggle" class="primary">일시정지</button></div>
+    </aside>
+  </div>
+  <div id="viewerCredit"></div>
 </section>
 <section id="settings" hidden>
   <div class="row"><h1>교사 설정</h1><button id="discard"><i data-icon="back"></i>학생 화면</button></div>
@@ -104,7 +126,7 @@
   </div>
   <div class="bottom row">
     <div id="credit"></div>
-    <div class="actions"><button id="prev" class="outline">이전</button><button id="demoOnly" class="outline" hidden>시범만 보기</button><button id="again" class="outline" hidden>처음부터 다시</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
+    <div class="actions"><button id="prev" class="outline">이전</button><button id="again" class="outline" hidden>처음부터 다시</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
   </div>
 </section>
 </main>
