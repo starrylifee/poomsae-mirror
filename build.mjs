@@ -1,3 +1,4 @@
+import {publicFiles} from './public-files.mjs'
 import {cp, mkdir, rm, stat, readFile, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {taegeuk} from './public/taegeuk.js'
@@ -17,7 +18,7 @@ for(const form of taegeuk){
 }
 for(const path of ['style.css','favicon.ico','icon-512.png','index.html','privacy.html','assets/pose_landmarker_lite.task','og.png','favicon.svg']) await stat('public/'+path)
 await rm('dist',{recursive:true,force:true})
-await cp('public', 'dist', {recursive:true})
+for(const name of publicFiles)await cp('public/'+name,'dist/'+name)
 const domain=process.env.VERCEL_PROJECT_PRODUCTION_URL
 if(domain && /^[a-z0-9.-]+$/i.test(domain)){
   const html=await readFile('dist/index.html','utf8')
