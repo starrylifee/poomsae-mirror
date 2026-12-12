@@ -1,11 +1,12 @@
 import http from 'node:http'
 import path from 'node:path'
-import { stat } from 'node:fs/promises'
+import { stat, readFile } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const mime = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.js':'text/javascript', '.mjs':'text/javascript', '.wasm':'application/wasm', '.woff2':'font/woff2', '.jpg':'image/jpeg', '.png':'image/png', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.webmanifest':'application/manifest+json', '.json':'application/json' }
+const headers = JSON.parse(await readFile(path.join(root,'vercel.json'),'utf8')).headers[0].headers
 const server = http.createServer(async (req, res) => {
   try {
     const url = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
@@ -23,7 +24,7 @@ const server = http.createServer(async (req, res) => {
     if (start > end) { res.writeHead(416, {'Content-Range': 'bytes */'+info.size}).end(); return }
     res.writeHead(range ? 206 : 200, {
       'Content-Type':mime[path.extname(file)] || 'application/octet-stream',
-      'Referrer-Policy':'no-referrer', 'Permissions-Policy':'camera=(self), microphone=()', 'Content-Length':end-start+1, 'Accept-Ranges':'bytes',
+      ...Object.fromEntries(headers.map(({key,value})=>[key,value])), 'Content-Length':end-start+1, 'Accept-Ranges':'bytes',
       ...(range ? {'Content-Range':`bytes ${start}-${end}/${info.size}`} : {})
     })
     if (req.method === 'HEAD') res.end()
