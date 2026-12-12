@@ -28,7 +28,7 @@
       <h1 id="title">태극 1장</h1>
       <p id="meta"></p>
       <div class="actions"><button class="primary" id="start">연습 시작 <i data-icon="arrow"></i></button>
-      <a id="watch" target="_blank" rel="noopener noreferrer"><i data-icon="play"></i>시범 영상<i data-icon="external"></i></a></div>
+      <button id="watch"><i data-icon="play"></i>시범 영상</button></div>
     </div>
     <img class="art" src="/dobok.svg" alt="큰 태극 앞에서 옆차기를 하는 도복 차림 수련자">
   </div>
@@ -58,22 +58,24 @@
 </section>
 <section id="practice" hidden>
   <div class="row heading">
-    <button id="back"><i data-icon="back"></i><span id="formName"></span></button>
-    <div class="actions"><button id="steps"><i data-icon="list"></i>동작 순서</button>
+    <button id="back" aria-label="품새 다시 고르기"><i data-icon="back"></i><span id="formName"></span></button>
+    <div class="actions"><button id="filmMode" class="outline"><i data-icon="play"></i><span id="filmLabel">시범 영상</span></button><button id="steps"><i data-icon="list"></i>동작 순서</button>
     <button id="loadRef" class="outline"><i data-icon="folder"></i>교사 시범 불러오기</button></div>
   </div>
   <div class="studio">
    <div class="views">
     <div class="view sample">
      <h3 id="refName">기준 자세</h3>
+     <div id="embed" hidden></div>
+     <video id="demo" muted playsinline hidden></video>
      <canvas id="ref" aria-label="시범 자세 도식"></canvas>
      <div class="empty" id="noRef"></div>
-     <button id="replay"><i data-icon="play"></i>동작 보기</button>
+     <button id="replay"><i data-icon="play"></i>다시 보기</button>
     </div>
     <div class="view live">
       <h3>내 자세</h3><button id="off" hidden>카메라 끄기</button>
       <video id="camera" muted playsinline hidden></video><canvas id="me" aria-label="내 자세 도식"></canvas>
-      <div class="empty" id="camWait"><i data-icon="camera"></i><span id="cameraInfo">팔과 다리가 다 보이게 서세요.</span><button id="on">카메라 켜기</button></div>
+      <div class="empty" id="camWait"><i data-icon="camera"></i><span id="cameraInfo">전신이 보이게 서 주세요.</span><button id="on">카메라 켜기</button></div>
       <span id="camState" role="status"></span>
     </div>
    </div>
@@ -81,7 +83,7 @@
     <div class="row"><b id="count"></b><small id="mode"></small></div>
     <progress id="bar"></progress>
     <h2 id="move"></h2><div class="attributes"><span id="direction"></span><span id="stance"></span></div>
-    <div class="scoreArea" aria-live="polite"><div class="row"><strong id="score"></strong><span id="goal"></span></div><p id="hint"></p></div>
+    <div class="scoreArea" aria-live="polite"><div class="row"><strong id="score"></strong><span id="goal"></span></div><p id="hint"></p><div id="parts"></div></div>
    </aside>
   </div>
   <div class="bottom row">
@@ -94,16 +96,16 @@
  <span><i data-icon="shield"></i>카메라 영상은 저장하거나 전송하지 않아요.</span>
  <div><span><a href="https://apptteul.vercel.app/" target="_blank" rel="noopener noreferrer">앱뜰</a>의 교육용 앱</span><a href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a><a href="https://apptteul.vercel.app/terms" target="_blank" rel="noopener noreferrer">이용약관</a></div>
 </footer>
-<dialog id="modal"><div class="row"><h2 id="dialogTitle"></h2><button id="close" aria-label="닫기"><i data-icon="close"></i></button></div>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="row"><h2 id="dialogTitle"></h2><button id="close" aria-label="닫기"><i data-icon="close"></i></button></div>
 <div id="content"></div></dialog>
-<dialog id="source">
- <div class="row"><h2>교사 시범 불러오기</h2><button id="sourceClose" aria-label="닫기"><i data-icon="close"></i></button></div>
- <p>선생님이 직접 찍은 영상에서 동작이 끝나는 순간을 골라 주세요. 이 기기에서만 처리해요.</p>
- <input type="file" id="file" accept="video/mp4,video/webm,video/quicktime">
+<dialog id="source" aria-labelledby="sourceLabel">
+ <div class="row"><h2 id="sourceLabel">교사 시범 불러오기</h2><button id="sourceClose" aria-label="닫기"><i data-icon="close"></i></button></div>
+ <p>선생님이 직접 찍은 영상에서 동작이 끝나는 순간을 골라 주세요. 영상은 이 기기에서만 열어요.</p>
+ <input aria-label="교사가 촬영한 영상" type="file" id="file" accept="video/mp4,video/webm,video/quicktime">
  <video id="film" muted controls playsinline preload="auto" hidden></video>
  <div class="row choose"><select id="markIndex" aria-label="기준으로 쓸 동작"></select><button id="mark" class="primary" disabled>이 자세 지정</button></div>
  <p id="fileInfo" role="status"></p>
- <div class="row"><button id="clear">교사 기준 지우기</button><button id="done" class="outline">연습으로 돌아가기</button></div>
+ <div class="row"><button id="clear">이 품새의 기준 지우기</button><button id="done" class="outline">연습으로 돌아가기</button></div>
 </dialog>
 <noscript>자바스크립트를 켜고 다시 열어 주세요.</noscript>
 </body></html>
