@@ -1,8 +1,9 @@
 """Headless classroom and privacy regression tests.
 
 Requires Python Playwright and Chrome. With --sample PATH, supply the CC BY 4.0
-Mendeley Data V1 'Download All' archive. Tests decode a licensed clip only in
-memory. Never request a physical camera or save a video frame.
+Mendeley Data V1 'Download All' archive. The separate local --flow suite uses
+FFmpeg to prepare temporary fake camera files and saves classroom screenshots
+under .work/round2. Neither suite needs a physical camera.
 """
 import argparse
 from contextlib import contextmanager, nullcontext
@@ -11,8 +12,10 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 from urllib.request import urlopen
 from zipfile import ZipFile
@@ -86,6 +89,13 @@ def check(browser, url, args):
         for path in ['/privacy.html','/assets/poses/t8.json','/og.png']:
             assert page.request.get(url+path).ok
         assert page.request.get(url+'/missing-local-file.mp4').status==404
+        page.wait_for_selector('#whole', state='visible')
+        page.click('#whole')
+        page.wait_for_selector('#slow', state='visible')
+        assert page.is_checked('#mirror')
+        assert page.locator('#overlay[type="checkbox"]').is_visible()
+        page.wait_for_selector('button#run:text-is("처음부터 끝까지")')
+        page.click('#back')
     page.wait_for_selector('#choices button')
     for width,height in [(1366,768),(1920,1080),(390,844),(360,640),(768,1024)]:
         page.set_viewport_size(dict(width=width,height=height))
@@ -156,7 +166,7 @@ def check(browser, url, args):
     if args.sample:
         page.click('#loadRef')
         page.set_input_files('#file',dict(name='demo.mp4',mimeType='video/mp4',buffer=sample(args.sample)))
-        page.wait_for_selector('#mark:enabled')
+        page.wait_for_selector('#mark:enabled', timeout=60000)
         page.evaluate("""async()=>{let v=document.querySelector('#film');await new Promise(r=>{v.onseeked=r;v.currentTime=1.81})}""")
         page.click('#mark')
         page.wait_for_selector('#mark:enabled', timeout=60000)
@@ -194,14 +204,306 @@ def check(browser, url, args):
     print('Passed. No outbound uploads. YouTube isolated in this test.')
 
 
+@contextmanager
+def flow_page(browser, url, width, height, camera_error=None):
+    context = browser.new_context(viewport=dict(width=width, height=height),
+                                  service_workers='block')
+    errors, unexpected = [], []
+
+    def guard(route):
+        req = route.request
+        if req.method == 'GET' and req.url.startswith(url + '/'):
+            route.continue_()
+        else:
+            unexpected.append((req.method, req.url[:100]))
+            route.abort()
+
+    def block_socket(ws):
+        unexpected.append(('WebSocket', ws.url[:100]))
+        ws.close()
+
+    try:
+        context.route('**/*', guard)
+        context.route_web_socket('**/*', block_socket)
+        context.on('weberror', lambda error: errors.append(str(error.error)))
+        page = context.new_page()
+        page.set_default_timeout(60000)
+        if camera_error == 'NotFoundError':
+            page.clock.install()
+        if camera_error:
+            page.add_init_script(f"""
+                window.cameraCalls = 0
+                navigator.mediaDevices.getUserMedia = async () => {{
+                    window.cameraCalls++
+                    throw new DOMException('Mock', '{camera_error}')
+                }}
+            """)
+        page.goto(url)
+        page.click('#whole')
+        page.wait_for_selector('#count:text-is("동작 1 / 18")')
+        yield page
+    finally:
+        context.close()
+        assert not errors, errors
+        assert not unexpected, unexpected
+
+
+def flow_shot(page, name):
+    width = page.viewport_size['width']
+    page.mouse.move(0, 0)
+    page.screenshot(path=OUT / 'round2' / f'flow-{width}-{name}.png')
+    overflow = page.evaluate("""() => {
+        const root = document.documentElement
+        return [root.scrollWidth - innerWidth, root.scrollHeight - innerHeight]
+    }""")
+    assert max(overflow) <= 1, (name, width, overflow)
+
+
+def check_mirror(page, enabled):
+    assert page.is_checked('#mirror') == enabled
+    ids = ['camera', 'liveFrame', 'me', 'ref']
+    for layer_id in ids:
+        page.locator('#' + layer_id).wait_for(state='visible')
+    layers = page.evaluate("""ids => ids.map(id => {
+        const el = document.getElementById(id)
+        const {width, height} = el.getBoundingClientRect()
+        return {id, width, height, w: id === 'camera' ? el.videoWidth : el.width,
+                h: id === 'camera' ? el.videoHeight : el.height,
+                transform: getComputedStyle(el).transform}
+    })""", ids)
+    for layer in layers:
+        assert min(layer[k] for k in ('width', 'height', 'w', 'h')) > 0, layers
+    transforms = {layer['transform'] for layer in layers}
+    assert len(transforms) == 1, layers
+    assert (transforms != {'none'}) == enabled, layers
+    print('Mirror:', enabled, layers)
+
+
+def toggle(page, selector):
+    page.locator(selector).evaluate('el => el.click()')
+
+
+def check_drawing(page, overlay):
+    if page.is_checked('#overlay') != overlay:
+        toggle(page, '#overlay')
+    assert page.is_checked('#overlay') == overlay
+    # Inspect the transparent drawing layer in the page. Only return a boolean.
+    page.wait_for_function("""overlay => {
+        const el = document.querySelector('#me')
+        const pixels = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
+        let blue = 0, yellow = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i+3] < 45) continue
+            const r = pixels[i], g = pixels[i+1], b = pixels[i+2]
+            if (b > 125 && b > r*1.3 && b > g*1.1) blue++
+            if (r > 185 && g > 145 && g > r*.70 && b < g*.75) yellow++
+        }
+        return blue > 12 && (overlay ? yellow > 12 : yellow === 0)
+    }""", arg=overlay, polling=200)
+
+
+def run_course(page):
+    width = page.viewport_size['width']
+    page.click('#on')
+    page.wait_for_selector('#camera', state='visible', timeout=60000)
+    page.wait_for_selector('#camState:text("인식했")', timeout=60000)
+    check_mirror(page, True)
+    toggle(page, '#mirror')
+    check_mirror(page, False)
+    flow_shot(page, 'mirror-off')
+    toggle(page, '#mirror')
+    check_mirror(page, True)
+    check_drawing(page, False)
+    flow_shot(page, 'camera')
+    check_drawing(page, True)
+    flow_shot(page, 'overlay')
+    page.click('#slow')
+    assert page.get_attribute('#slow', 'aria-pressed') == 'true'
+
+    # Record changes in the page so even counts during screenshots are observed.
+    page.evaluate(r"""() => {
+        window.courseCounts = []
+        const record = () => {
+            const text = document.querySelector('#count')?.textContent.trim()
+            const match = /^동작\s+(\d+)\s*\/\s*18$/.exec(text)
+            if (match && courseCounts.at(-1) !== +match[1]) courseCounts.push(+match[1])
+        }
+        record()
+        window.courseObserver = new MutationObserver(record)
+        courseObserver.observe(document.body, {subtree:true, childList:true, characterData:true})
+    }""")
+    page.click('#run')
+    started = time.monotonic()
+    assert page.inner_text('#count').strip() == '동작 1 / 18'
+    flow_shot(page, 'countdown')
+    page.wait_for_timeout(max(0, 3200 - (time.monotonic() - started) * 1000))
+    page.focus('#run')
+    page.keyboard.press('Space')
+    assert page.inner_text('#run').strip() == '이어 하기'
+    paused = page.inner_text('#count').strip()
+    paused_move = page.evaluate('courseCounts.at(-1)')
+    assert paused == f'동작 {paused_move} / 18'
+    paused_progress = page.eval_on_selector('#bar', 'bar => bar.value')
+    flow_shot(page, 'paused')
+    probe = page.evaluate_handle("""() => {
+        const ctx = document.querySelector('#ref').getContext('2d')
+        const original = ctx.clearRect
+        const hadOwnMethod = Object.hasOwn(ctx, 'clearRect')
+        let redraws = 0
+        ctx.clearRect = function (...args) {
+            redraws++
+            return original.apply(this, args)
+        }
+        return {
+            get redraws() { return redraws },
+            restore() {
+                if (hadOwnMethod) ctx.clearRect = original
+                else delete ctx.clearRect
+            }
+        }
+    }""")
+    try:
+        page.wait_for_timeout(1200)
+        assert page.inner_text('#count').strip() == paused
+        assert page.eval_on_selector('#bar', 'bar => bar.value') == paused_progress
+        assert probe.evaluate('p => p.redraws') == 0, 'Reference redrawn during pause'
+    finally:
+        probe.evaluate('p => p.restore()')
+        probe.dispose()
+    page.click('#normal')
+    assert page.get_attribute('#normal', 'aria-pressed') == 'true'
+    assert page.get_attribute('#slow', 'aria-pressed') == 'false'
+    page.focus('#run')
+    page.keyboard.press('Enter')
+    page.wait_for_function('n => courseCounts.at(-1) > n', arg=paused_move)
+    page.click('#again')
+    page.wait_for_selector('#count:text-is("동작 1 / 18")')
+    # Keep the observed restart, excluding the partial run from milestone checks.
+    restart = page.evaluate('courseCounts.indexOf(1, 1)')
+    assert restart > 0, page.evaluate('courseCounts')
+    if page.inner_text('#run').strip() == '처음부터 끝까지' and page.is_enabled('#run'):
+        page.click('#run')
+    deadline = time.monotonic() + 80
+
+    def remaining_ms():
+        remaining = deadline - time.monotonic()
+        assert remaining > 0, 'Course exceeded 80 seconds'
+        return max(1, int(remaining * 1000))
+
+    # A score can be brief, and any single movement can be unmeasured.
+    score_saved = False
+    points = page.locator('#score').filter(has_text=re.compile(r'^\s*\d+(?:\.\d+)?\s*점?\s*$'))
+    for move in (3, 9, 15):
+        if not score_saved:
+            page.wait_for_function(r"""([n, start]) => courseCounts.includes(n, start) ||
+                /^\s*\d+(?:\.\d+)?\s*점?\s*$/.test(document.querySelector('#score').innerText)
+            """, arg=[move, restart], timeout=remaining_ms())
+            if points.is_visible():
+                flow_shot(page, 'score')
+                score_saved = points.is_visible()
+        page.wait_for_function('([n, start]) => courseCounts.includes(n, start)',
+                               arg=[move, restart], timeout=remaining_ms())
+        assert page.is_checked('#overlay')
+        flow_shot(page, f'live-{move:02d}')
+    page.wait_for_selector('#modal .steps.results button', state='visible', timeout=remaining_ms())
+    assert page.is_visible('#modal')
+    counts = page.evaluate('() => {courseObserver.disconnect(); return courseCounts}')
+    print(width, 'counts:', counts)
+    assert counts[restart:] == list(range(1, 19)), counts
+    assert page.evaluate("document.querySelector('#camera').srcObject === null")
+    assert page.evaluate("document.querySelector('#liveFrame').width === 0")
+    modal = page.locator('#modal')
+    assert modal.locator('#restart').is_visible()
+    for label in ('가장 잘한 동작', '다시 연습할 동작'):
+        assert label in modal.inner_text()
+    rows = modal.locator('.steps.results button')
+    assert rows.count() == 18
+    texts = rows.all_inner_texts()
+    scores = []
+    for text in texts:
+        match = re.search(r'(\d+(?:\.\d+)?)\s*점', text)
+        if not match and '미측정' not in text:
+            match = re.search(r'\s(\d+(?:\.\d+)?)\s*$', text)
+        scores.append(float(match[1]) if match else None)
+    print(width, 'scores:', scores)
+    assert any(score and 0 < score <= 100 for score in scores), texts
+    flow_shot(page, 'results')
+    rows.nth(6).click()
+    page.wait_for_selector('#modal', state='hidden')
+    page.wait_for_selector('#count:text-is("동작 7 / 18")')
+    flow_shot(page, 'review-07')
+    if not score_saved:
+        # Slow screenshots may outlast the live score. Use a measured review.
+        index = next(i for i, score in enumerate(scores) if score and 0 < score <= 100)
+        if index != 6:
+            page.click('#steps')
+            page.locator(f'[data-index="{index}"]').click()
+            page.wait_for_selector(f'#count:text-is("동작 {index + 1} / 18")')
+        points.wait_for(state='visible')
+        flow_shot(page, 'score')
+
+
+def check_camera_errors(browser, url):
+    for error, message in [('NotAllowedError', '허용|권한|거부'),
+                           ('NotFoundError', '없|찾|연결|장치')]:
+        with flow_page(browser, url, 1366, 768, error) as page:
+            page.click('#on')
+            page.wait_for_function('() => window.cameraCalls > 0')
+            page.locator('#cameraInfo').filter(has_text=re.compile(message)).wait_for(timeout=35000)
+            assert page.evaluate("document.querySelector('#camera').srcObject === null")
+            flow_shot(page, error)
+            if error == 'NotFoundError':
+                page.click('#run')
+                rows = page.locator('#modal .steps.results button')
+                # Allow each animation frame to schedule the next movement.
+                for _ in range(120):
+                    page.clock.fast_forward(1000)
+                    if rows.first.is_visible():
+                        break
+                assert rows.count() == 18
+                assert all('미측정' in text for text in rows.all_inner_texts())
+                flow_shot(page, 'unmeasured')
+
+
+def check_flow(playwright, url, path):
+    (OUT / 'round2').mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=OUT, prefix='flow-') as tmp:
+        source = Path(tmp) / 'public.mp4'
+        capture = Path(tmp) / 'public.y4m'
+        source.write_bytes(sample(path))
+        subprocess.run([
+            'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '2',
+            '-i', str(source), '-an', '-filter_threads', '1', '-vf',
+            'fps=12,scale=640:360,setsar=1,setfield=prog', '-pix_fmt', 'yuv420p',
+            '-f', 'yuv4mpegpipe', str(capture)
+        ], check=True)
+        browser = playwright.chromium.launch(channel='chrome', headless=True, args=[
+            '--use-fake-device-for-media-stream',
+            f'--use-file-for-fake-video-capture={capture.resolve()}',
+            '--use-fake-ui-for-media-stream',
+        ])
+        try:
+            for width, height in [(1366, 768), (1920, 1080)]:
+                with flow_page(browser, url, width, height) as page:
+                    run_course(page)
+            check_camera_errors(browser, url)
+        finally:
+            browser.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--deployed',action='store_true',help='Run against the public production site instead of a local server')
     parser.add_argument('--sample',type=Path)
+    parser.add_argument('--flow',action='store_true',help='Run only the local full-course test with --sample and FFmpeg')
     parser.add_argument('--lint', action='store_true',help='Use local design and Korean UX linters when installed')
     parser.add_argument('--scene',action='store_true')
     parser.add_argument('--brand',type=Path,help='Local copy of the AppTteul brand directory')
     args=parser.parse_args()
+    if args.flow and (not args.sample or not args.sample.is_file()):
+        parser.error('--flow requires --sample .work/taegeuk.zip')
+    if args.flow and args.deployed:
+        parser.error('--flow runs only on the local server')
     import sys
     if hasattr(sys.stdout,'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
@@ -216,6 +518,9 @@ def main():
                 subprocess.run([sys.executable,'-X','utf8','-I',str(skills/script),*files],check=True)
     target = nullcontext('https://poomsae-mirror.vercel.app') if args.deployed else server()
     with target as url, sync_playwright() as playwright:
+        if args.flow:
+            check_flow(playwright, url, args.sample)
+            return
         browser=playwright.chromium.launch(channel='chrome',headless=True)
         try:
             check(browser,url,args)
