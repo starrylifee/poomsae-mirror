@@ -101,6 +101,12 @@ def check(browser, url, args):
     if args.scene:
         return
     page.set_viewport_size(dict(width=1366,height=768))
+    page.click('#start')
+    page.wait_for_selector('#replay')
+    page.click('#mode')
+    assert page.inner_text('#mode')=='이어서'
+    page.click('#mode')
+    page.click('#back')
     page.click('#dan')
     shot('dan',True)
     page.click('#watch')
@@ -141,6 +147,7 @@ def check(browser, url, args):
     page.wait_for_selector('#title:text("고려")')
     assert page.locator('#teacher').is_hidden()
     page.click('#start')
+    assert page.locator('#mode').is_disabled()
     if args.sample:
         page.click('#loadRef')
         page.set_input_files('#file',dict(name='demo.mp4',mimeType='video/mp4',buffer=sample(args.sample)))
@@ -185,9 +192,20 @@ def check(browser, url, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sample',type=Path)
+    parser.add_argument('--lint', action='store_true',help='Use local design and Korean UX linters when installed')
     parser.add_argument('--scene',action='store_true')
     parser.add_argument('--brand',type=Path,help='Local copy of the AppTteul brand directory')
     args=parser.parse_args()
+    if args.lint:
+        import sys
+        skills=Path.home()/'.codex/skills'
+        for script, files in [
+            ('design/scripts/diagnose.py',['public']),
+            ('toss-ux-writing/scripts/toss_style_lint.py',['public/'+name for name in
+             ['app.js','practice.js','index.html','report.js','privacy.html','teacher-file.js']])
+        ]:
+            if (skills/script).is_file():
+                subprocess.run([sys.executable,'-X','utf8','-I',str(skills/script),*files],check=True)
     with server() as url, sync_playwright() as playwright:
         browser=playwright.chromium.launch(channel='chrome',headless=True)
         try:
