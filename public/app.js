@@ -35,7 +35,7 @@ function choose(f,refocus=false){
   }
   $('title').textContent=f.name
   $('meta').innerHTML=[f.moves.length+'개 동작',mode(options),'합격 기준 '+options.pass+'점'].join('<em></em>')
-  $('watch').href=videos[f.id]
+  $('watch').onclick=()=>start(0,true)
   const choices=$('choices')
   choices.replaceChildren()
   for(const item of (isDan?dan:taegeuk).filter(enabled)){
@@ -51,21 +51,22 @@ function home(){
   screen('home')
   choose(selected&&enabled(selected)?selected:all.find(enabled))
 }
-function start(index=0){
+function start(index=0,watch=false){
   screen('practice')
-  session.open(selected,index,options)
+  session.open(selected,index,options,watch)
 }
 
 function modal(title,html) {
   $('dialogTitle').textContent=title
   $('content').innerHTML=html
   $('modal').showModal()
+  $('content').scrollTop=0
 }
 $('close').onclick=()=>$('modal').close()
 function list(){
   session.pause()
   modal(selected.name+' 동작 순서','<div class="links">'+external(selected.source,'동작 출처')+external(videos[selected.id],'공식 영상')+
-    (motionSources[selected.id]?external(motionSources[selected.id],'공공누리 3D'):'')+'</div><p>처음 바라본 쪽이 정면이에요. 동작을 골라 연습해 보세요.</p><div class="steps">'+
+    (motionSources[selected.id]?external(motionSources[selected.id],'공공누리 3D'):'')+'</div><p>화살표는 동작을 마칠 때 보는 방향이에요. 처음 바라본 쪽이 정면이에요.</p><div class="steps">'+
     selected.moves.map(([dir,stance,title],i)=>'<button data-index="'+i+'"><b>'+(i+1)+'</b><span>'+direction(dir)+'</span><span>'+stance+'</span><strong>'+title+'</strong></button>').join('')+'</div>')
   for(const b of $('content').querySelectorAll('button')){
     const n=+b.dataset.index
@@ -75,7 +76,7 @@ function list(){
 }
 function showResult({scores,summary}){
   const {score,count,complete,passed}=summary
-  const status=!count?'동작을 둘러봤어요':!complete?'일부 동작만 비교했어요':passed?'합격 기준을 넘었어요':'조금 더 연습해 보세요'
+  const status=!count?'동작을 둘러봤어요':!complete?'일부 동작만 비교했어요':passed?'합격 기준에 도달했어요':'조금 더 연습해 보세요'
   modal('연습 결과','<h3>'+selected.name+' · '+status+'</h3><p>비교한 동작 '+count+' / '+scores.length+'개'+
     (count?' · 평균 '+score+'점':'')+' · 합격 기준 '+options.pass+'점</p><div class="steps results">'+scores.map((r,i)=>'<button data-index="'+i+'"><b>'+(i+1)+'</b><span>'+selected.moves[i][2]+'</span><strong>'+(r?r.score+'점':'미측정')+'</strong></button>').join('')+'</div><button class="primary" id="restart">처음부터 다시 연습</button>')
   $('restart').onclick=()=>{$('modal').close();start()}
@@ -83,7 +84,7 @@ function showResult({scores,summary}){
 }
 $('help').onclick=()=>{
   session.pause()
-  modal('이용 방법','<div class="helpText"><h3>1. 품새 고르기</h3><p>품새를 고르고 Enter를 눌러요. 동작 순서에서 연습할 동작을 바로 고를 수도 있어요. 공식 시범 영상은 새 탭에서 열려요.</p><h3>2. 기준 자세 살펴보기</h3><p>태극 품새는 동작 보기를 눌러 시범을 천천히 볼 수 있어요. 파란 선은 수련자의 왼쪽이에요. 화면에서 좌우를 바꾸지 않아요.</p><p>기준이 없는 동작은 선생님이 직접 찍은 시범 영상을 불러와요. 동작마다 원하는 순간에 멈추고 이 자세 지정을 누르세요.</p><h3>3. 자세 비교하기</h3><p>시범과 같은 방향에서 카메라를 켜고 한 명씩 전신이 보이게 서세요. 3초 후에 시작해요. 5초 안에 마지막 자세를 잠시 유지해 보세요. 이어서 모드에서는 5초마다 동작이 바뀌어요.</p><p>화면에 보이는 팔과 다리, 몸통 방향을 비교해요. 거리와 깊이, 힘과 속도는 판단하기 어려워요. 점수는 연습에만 활용해 주세요.</p><h3>수업 링크</h3><p>교사 설정에서 고른 품새와 합격 점수, 연습 방식만 링크에 담아요. 교사 영상은 각 기기에서 따로 열어 주세요.</p></div>')
+  modal('이용 방법','<div class="helpText"><h3>1. 품새 고르기</h3><p>품새를 고르고 Enter를 눌러요. 동작 순서에서 연습할 동작을 바로 고를 수도 있어요. 시범 영상은 YouTube 플레이어로 열려요. 영상을 보며 내 자세를 나란히 살펴보세요. 비교하려면 자세 연습을 눌러요.</p><h3>2. 기준 자세 살펴보기</h3><p>태극 품새는 다시 보기로 시범의 관절 움직임을 천천히 볼 수 있어요. 파란 선은 수련자의 왼쪽이에요. 좌우를 반전하지 않으니 수련자의 왼손을 따라 할 때는 내 왼손을 써요.</p><p>기준이 없는 동작은 선생님이 직접 찍은 시범 영상을 불러와요. 동작마다 원하는 순간에 멈추고 이 자세 지정을 누르세요.</p><h3>3. 자세 비교하기</h3><p>시범과 같은 방향에서 카메라를 켜고 한 명씩 전신이 보이게 서세요. 비교 시작을 누르면 3초 후에 시작해요. 5초 안에 마지막 자세를 잠시 유지해 보세요. 이어서 모드에서는 5초마다 동작이 바뀌어요. 미측정 동작이 있으면 전체 합격 판정을 보류해요.</p><p>화면에 보이는 팔과 다리, 몸통 방향을 비교해요. 거리와 깊이, 힘과 속도는 판단하기 어려워요. 점수는 연습에만 활용해 주세요.</p><h3>수업 링크</h3><p>교사 설정에서 고른 품새와 합격 점수, 연습 방식만 링크에 담아요. 교사 영상은 각 기기에서 따로 열어 주세요.</p></div>')
 }
 function draftView(){
   $('allowed').innerHTML=[taegeuk,dan].map(group=>'<div>'+group.map(f=>'<button data-form="'+f.id+'" aria-pressed="'+draft.ids.includes(f.id)+'">'+f.name+'</button>').join('')+'</div>').join('')
@@ -134,7 +135,7 @@ document.addEventListener('keydown',e=>{
   if(e.isComposing||e.repeat||document.querySelector('dialog[open]'))return
   if(e.key==='Escape'&&view!=='home'){home();return}
   if(e.key!=='Enter'||e.altKey||e.ctrlKey||e.metaKey)return
-  if(e.target.closest('a,select')||e.target.closest('button')&&!e.target.closest('#choices [aria-pressed=true]'))return
+  if(e.target.closest('a,select,video')||e.target.closest('button')&&!e.target.closest('#choices [aria-pressed=true]'))return
   e.preventDefault()
   if(view==='home')start()
   else if(view==='settings')$('save').click()
