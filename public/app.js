@@ -4,6 +4,7 @@ import {videos,motionSources} from './videos.js'
 import {icon,trigram,direction} from './icons.js'
 import {key,empty,readClass,encodeClass} from './settings.js'
 import {practice} from './practice.js'
+import {highlights} from './report.js'
 
 const $=id=>document.getElementById(id)
 const all=[...taegeuk,...dan],ids=all.map(f=>f.id)
@@ -34,7 +35,9 @@ function choose(f,refocus=false){
     button.onclick=()=>choose(items.find(enabled))
   }
   $('title').textContent=f.name
-  $('meta').innerHTML=[f.moves.length+'개 동작',mode(options),'합격 기준 '+options.pass+'점'].join('<em></em>')
+  $('meta').innerHTML=[f.moves.length+'개 동작',shared&&mode(options),'합격 기준 '+options.pass+'점'].filter(Boolean).join('<em></em>')
+  $('whole').hidden=!!shared&&!shared.flow
+  $('start').hidden=!!shared&&shared.flow
   $('watch').onclick=()=>start(0,true)
   const choices=$('choices')
   choices.replaceChildren()
@@ -51,9 +54,9 @@ function home(){
   screen('home')
   choose(selected&&enabled(selected)?selected:all.find(enabled))
 }
-function start(index=0,watch=false){
+function start(index=0,watch=false,flow=options.flow){
   screen('practice')
-  session.open(selected,index,options,watch)
+  session.open(selected,index,{...options,flow:shared?.flow??flow},watch)
 }
 
 function modal(title,html) {
@@ -76,15 +79,38 @@ function list(){
 }
 function showResult({scores,summary}){
   const {score,count,complete,passed}=summary
-  const status=!count?'동작을 둘러봤어요':!complete?'일부 동작만 비교했어요':passed?'합격 기준에 도달했어요':'조금 더 연습해 보세요'
-  modal('연습 결과','<h3>'+selected.name+' · '+status+'</h3><p>비교한 동작 '+count+' / '+scores.length+'개'+
-    (count?' · 평균 '+score+'점':'')+' · 합격 기준 '+options.pass+'점</p><div class="steps results">'+scores.map((r,i)=>'<button data-index="'+i+'"><b>'+(i+1)+'</b><span>'+selected.moves[i][2]+'</span><strong>'+(r?r.score+'점':'미측정')+'</strong></button>').join('')+'</div><button class="primary" id="restart">처음부터 다시 연습</button>')
+  const {best,retry}=highlights(scores)
+  const status=!count?'아직 측정한 동작이 없어요':!complete?'모든 동작을 측정하면 합격 여부를 알 수 있어요':passed?'합격 기준에 도달했어요':'조금 더 연습해 보세요'
+  function card(label,i,emptyText){
+    if(i===null)return '<div><b>'+label+'</b><span>'+emptyText+'</span></div>'
+    return '<button data-index="'+i+'"><b>'+label+' · '+scores[i].score+'점</b><span>'+(i+1)+'번 '+selected.moves[i][2]+'</span></button>'
+  }
+  modal('연습 결과','<div class="row resultTop"><h3>'+selected.name+' · '+(count?'평균 '+score+'점':'미측정')+'</h3>'+
+    '<button class="primary" id="restart">처음부터 다시 연습</button></div>'+
+    '<p>측정한 동작 '+count+' / '+scores.length+'개 · 합격 기준 '+options.pass+'점</p><p class="status">'+status+'</p>'+
+    '<div class="highlights">'+card('가장 잘한 동작',best,'카메라를 켜고 자세를 비교해 보세요.')+
+    card('다시 연습할 동작',retry,'두 동작 이상 측정하면 알려 드려요.')+'</div>'+
+    '<div class="steps results">'+scores.map((r,i)=>'<button data-index="'+i+'"><b>'+(i+1)+'</b><span>'+selected.moves[i][2]+'</span><strong>'+(r?r.score+'점':'미측정')+'</strong></button>').join('')+'</div>')
   $('restart').onclick=()=>{$('modal').close();session.restart()}
-  for(const b of $('content').querySelectorAll('[data-index]'))b.onclick=()=>{$('modal').close();session.goto(+b.dataset.index)}
+  for(const b of $('content').querySelectorAll('[data-index]'))b.onclick=()=>{$('modal').close();session.goto(+b.dataset.index,true)}
 }
 $('help').onclick=()=>{
   session.pause()
-  modal('이용 방법','<div class="helpText"><h3>1. 품새 고르기</h3><p>품새를 고르고 Enter를 눌러요. 동작 순서에서 연습할 동작을 바로 고를 수도 있어요. 시범 영상은 YouTube 플레이어로 열려요. 영상을 보며 내 자세를 나란히 살펴보세요. 비교하려면 자세 연습을 눌러요.</p><h3>2. 기준 자세 살펴보기</h3><p>태극 품새는 다시 보기로 시범의 관절 움직임을 천천히 볼 수 있어요. 파란 선은 수련자의 왼쪽이에요. 좌우를 반전하지 않으니 수련자의 왼손을 따라 할 때는 내 왼손을 써요.</p><p>기준이 없는 동작은 선생님이 직접 찍은 시범 영상을 불러와요. 동작마다 원하는 순간에 멈추고 이 자세 지정을 누르세요.</p><h3>3. 자세 비교하기</h3><p>주변을 비우고 전신이 보이게 한 명씩 서 주세요. 시범과 같은 방향으로 카메라를 맞춰요. 비교 시작을 누르면 3초 후에 시작해요. 5초 안에 마지막 자세를 잠시 유지해 보세요. 이어서 모드에서는 5초마다 동작이 바뀌어요. 미측정 동작이 있으면 전체 합격 판정을 보류해요.</p><p>화면에 보이는 팔과 다리, 몸통 방향을 비교해요. 거리와 깊이, 힘과 속도는 판단하기 어려워요. 점수는 연습에만 활용해 주세요.</p><h3>수업 링크</h3><p>혼자 연습할 때는 동작 번호 옆에서 연습 방식을 바꿀 수 있어요. 교사 설정에서 고른 품새와 합격 점수, 연습 방식만 링크에 담아요. 교사 영상은 각 기기에서 따로 열어 주세요.</p></div>')
+  modal('이용 방법',`<div class="helpText">
+    <h3>1. 연습 방식을 골라요</h3>
+    <p>품새를 고르고 ‘처음부터 끝까지’나 ‘한 동작씩’을 눌러요. 한 동작씩 연습할 때는 ‘동작 순서’에서 원하는 동작으로 바로 갈 수 있어요.</p>
+    <p>홈에서 스페이스바(Space)나 Enter를 누르면 설정한 방식으로 시작해요. 연습 중에는 같은 키로 잠시 멈추거나 이어서 할 수 있어요.</p>
+    <h3>2. 파란 선을 내 왼쪽으로 따라 해요</h3>
+    <p>파란 선은 왼팔과 왼다리예요. 시범에서 파란 팔을 들면 내 왼팔을 들어요. 처음 바라본 곳이 정면이에요. 화살표는 그 정면을 기준으로 동작을 마칠 때 내가 볼 방향이에요.</p>
+    <p>거울 모드를 켜면 내 카메라 영상과 관절선, 기준 자세와 교사 시범이 모두 좌우로 바뀌어요. YouTube 시범 영상은 그대로예요. 거울 모드는 점수에 영향을 주지 않아요.</p>
+    <h3>3. 마지막 자세를 잠시 유지해요</h3>
+    <p>주변을 비우고 카메라에 한 명만 전신이 보이게 서 주세요. ‘시범 겹쳐 보기’를 켜면 마지막 자세가 노란 점선으로 보여요. 주황색으로 표시된 팔과 다리의 방향을 맞춰 보세요.</p>
+    <p>3초 동안 준비한 뒤 시범을 따라 해요. ‘처음부터 끝까지’에서는 시범 길이에 맞춰 다음 동작으로 넘어가요. ‘느리게’를 누르면 동작마다 연습 시간이 1.5배로 늘어나요. ‘한 동작씩’에서는 남은 시간 안에 마지막 자세를 잡아 주세요.</p>
+    <p>카메라를 끄거나 기준 자세가 없으면 미측정으로 남아요. 모든 동작을 측정해야 합격 여부를 알 수 있어요. 점수는 화면 속 팔과 다리, 몸통의 방향을 비교한 연습용이에요.</p>
+    <h3>선생님과 같이 연습할 때</h3>
+    <p>수업 링크를 열면 선생님이 정한 품새와 연습 방식, 합격 기준이 적용돼요. 혼자 연습할 때는 동작 번호 옆에서 연습 방식을 바꿀 수 있어요.</p>
+    <p>교사 시범은 기기마다 따로 불러와요. 마지막 자세에서 영상을 멈추고 ‘이 자세 지정’을 누르면 그 동작은 선생님이 정한 자세로 비교해요.</p>
+  </div>`)
 }
 function draftView(){
   $('allowed').innerHTML=[taegeuk,dan].map(group=>'<div>'+group.map(f=>'<button data-form="'+f.id+'" aria-pressed="'+draft.ids.includes(f.id)+'">'+f.name+'</button>').join('')+'</div>').join('')
@@ -100,7 +126,7 @@ function updateSettings(){
   $('all').textContent=draft.ids.length===ids.length?'모두 해제':'모두 선택'
   $('one').setAttribute('aria-pressed',!draft.flow)
   $('flow').setAttribute('aria-pressed',draft.flow)
-  $('modeInfo').textContent=draft.flow?'5초마다 다음 동작으로 넘어가요.':'원하는 때에 다음 동작으로 넘어가요.'
+  $('modeInfo').textContent=draft.flow?'시범 속도에 맞춰 처음부터 끝까지 이어서 연습해요.':'원하는 때에 다음 동작으로 넘어가요.'
   $('settingInfo').textContent=draft.ids.length?draft.ids.length+'개 선택 · 링크에는 수업 설정만 담아요.':'품새를 하나 이상 골라 주세요.'
   $('save').disabled=$('copy').disabled=!draft.ids.length
 }
@@ -130,16 +156,27 @@ $('save').onclick=()=>{
 }
 $('brand').onclick=$('back').onclick=$('discard').onclick=home
 $('sequence').onclick=$('steps').onclick=list
-$('start').onclick=()=>start()
+$('whole').onclick=()=>start(0,false,true)
+$('start').onclick=()=>start(0,false,false)
 document.addEventListener('keydown',e=>{
-  if(e.isComposing||e.repeat||document.querySelector('dialog[open]'))return
+  if(e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return
   if(e.key==='Escape'&&view!=='home'){home();return}
-  if(e.key!=='Enter'||e.altKey||e.ctrlKey||e.metaKey)return
-  if(e.target.closest('a,select,video')||e.target.closest('button')&&!e.target.closest('#choices [aria-pressed=true]'))return
+  if((e.key!=='Enter'&&e.key!==' ')||e.altKey||e.ctrlKey||e.metaKey)return
+  const target=e.target
+  if(e.repeat){
+    if(!target.closest('input,textarea,select,video,[contenteditable]'))e.preventDefault()
+    return
+  }
+  if(view==='settings'){
+    if(e.key==='Enter'&&target===$('pass')){e.preventDefault();$('save').click()}
+    return
+  }
+  if(target.closest('a,input,textarea,select,video,[contenteditable]'))return
+  const button=target.closest('button')
+  if(button&&button!==$('run')&&!button.matches('#choices [aria-pressed=true]'))return
   e.preventDefault()
   if(view==='home')start()
-  else if(view==='settings')$('save').click()
-  else session.enter()
+  else if(view==='practice'&&!$('run').disabled)session.enter()
 })
 window.addEventListener('hashchange',()=>location.reload())
 home()

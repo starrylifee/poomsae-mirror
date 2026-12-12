@@ -27,8 +27,11 @@
       <div class="kicker"><span class="belt"></span>태권도 품새 연습</div>
       <h1 id="title">태극 1장</h1>
       <p id="meta"></p>
-      <div class="actions"><button class="primary" id="start">연습 시작 <i data-icon="arrow"></i></button>
-      <button id="watch"><i data-icon="play"></i>시범 영상</button></div>
+      <div class="actions">
+        <button class="primary" id="whole">처음부터 끝까지 <i data-icon="arrow"></i></button>
+        <button class="outline" id="start">한 동작씩</button>
+        <button id="watch"><i data-icon="play"></i>시범 영상</button>
+      </div>
     </div>
     <img class="art" src="/dobok.svg" alt="큰 태극 앞에서 옆차기를 하는 도복 차림 수련자">
   </div>
@@ -48,7 +51,7 @@
     <h2>합격 기준</h2>
     <div class="number"><input type="number" id="pass" min="1" max="100" required inputmode="numeric" aria-label="합격 기준 점수">점</div>
     <h2>연습 방식</h2>
-    <div class="seg"><button id="one">한 동작씩</button><button id="flow">이어서</button></div>
+    <div class="seg"><button id="one">한 동작씩</button><button id="flow">처음부터 끝까지</button></div>
     <p id="modeInfo"></p>
    </div>
   </div>
@@ -56,7 +59,7 @@
    <div class="actions"><button id="copy" class="outline"><i data-icon="link"></i>수업 링크 복사</button><button id="save" class="primary">설정 적용</button></div>
   </div>
 </section>
-<section id="practice" hidden>
+<section id="practice" class="mirrored" hidden>
   <div class="row heading">
     <button id="back" aria-label="품새 다시 고르기"><i data-icon="back"></i><span id="formName"></span></button>
     <div class="actions"><button id="filmMode" class="outline"><i data-icon="play"></i><span id="filmLabel">시범 영상</span></button><button id="steps"><i data-icon="list"></i>동작 순서</button>
@@ -66,6 +69,7 @@
    <div class="views">
     <div class="view sample">
      <h3 id="refName">기준 자세</h3>
+     <span class="legend">파란 선은 내 왼쪽</span>
      <div id="embed" hidden></div>
      <video id="demo" muted playsinline hidden></video>
      <canvas id="ref" aria-label="시범 자세 도식"></canvas>
@@ -74,21 +78,32 @@
     </div>
     <div class="view live">
       <h3>내 자세</h3><button id="off" hidden>카메라 끄기</button>
-      <video id="camera" muted playsinline hidden></video><canvas id="me" aria-label="내 자세 도식"></canvas>
+      <video id="camera" muted playsinline></video>
+      <canvas id="liveFrame" width="0" height="0" aria-hidden="true"></canvas>
+      <canvas id="me" aria-label="내 자세 도식"></canvas>
       <div class="empty" id="camWait"><i data-icon="camera"></i><span id="cameraInfo">전신이 보이게 서 주세요.</span><button id="on">카메라 켜기</button></div>
       <span id="camState" role="status"></span>
+      <div class="viewOptions" role="group" aria-label="화면 설정">
+        <label><input type="checkbox" id="mirror" checked>거울 모드</label>
+        <label><input type="checkbox" id="overlay">시범 겹쳐 보기</label>
+      </div>
     </div>
    </div>
    <aside>
     <div class="row"><b id="count"></b><button id="mode" aria-label="연습 방식 바꾸기"></button></div>
     <progress id="bar"></progress>
     <h2 id="move"></h2><div class="attributes"><span id="direction"></span><span id="stance"></span></div>
+    <p id="upcoming"></p>
     <div class="scoreArea" aria-live="polite"><div class="row"><strong id="score"></strong><span id="goal"></span></div><p id="hint"></p><div id="parts"></div></div>
+    <div id="speed" role="group" aria-label="연습 속도">
+      <button id="normal" aria-pressed="true">보통</button>
+      <button id="slow" aria-pressed="false">느리게</button>
+    </div>
    </aside>
   </div>
   <div class="bottom row">
     <div id="credit"></div>
-    <div class="actions"><button id="prev" class="outline">이전</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
+    <div class="actions"><button id="prev" class="outline">이전</button><button id="again" class="outline" hidden>처음부터 다시</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
   </div>
 </section>
 </main>
