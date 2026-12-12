@@ -80,7 +80,7 @@
     </div>
    </div>
    <aside>
-    <div class="row"><b id="count"></b><small id="mode"></small></div>
+    <div class="row"><b id="count"></b><button id="mode" aria-label="연습 방식 바꾸기"></button></div>
     <progress id="bar"></progress>
     <h2 id="move"></h2><div class="attributes"><span id="direction"></span><span id="stance"></span></div>
     <div class="scoreArea" aria-live="polite"><div class="row"><strong id="score"></strong><span id="goal"></span></div><p id="hint"></p><div id="parts"></div></div>
@@ -100,7 +100,7 @@
 <div id="content"></div></dialog>
 <dialog id="source" aria-labelledby="sourceLabel">
  <div class="row"><h2 id="sourceLabel">교사 시범 불러오기</h2><button id="sourceClose" aria-label="닫기"><i data-icon="close"></i></button></div>
- <p>선생님이 직접 찍은 영상에서 동작이 끝나는 순간을 골라 주세요. 영상은 이 기기에서만 열어요.</p>
+ <p>선생님이 직접 찍은 영상에서 동작이 끝나는 순간을 골라 주세요. 영상은 이 기기에서만 열어요. 품새 선택 화면으로 돌아가면 지정한 기준이 사라져요.</p>
  <input aria-label="교사가 촬영한 영상" type="file" id="file" accept="video/mp4,video/webm,video/quicktime">
  <video id="film" muted controls playsinline preload="auto" hidden></video>
  <div class="row choose"><select id="markIndex" aria-label="기준으로 쓸 동작"></select><button id="mark" class="primary" disabled>이 자세 지정</button></div>
