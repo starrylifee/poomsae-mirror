@@ -6,6 +6,8 @@ The hash below covers Data.zip, the dataset file inside the download.
 """
 from pathlib import Path
 import argparse
+import json
+import sys
 import math
 import csv
 import hashlib
@@ -90,13 +92,72 @@ def sheet(name, frames, stride, start, stop):
     image.save(f"{name}.png")
 
 
+# Hand-picked 15 fps indices, matched to the guide in public/taegeuk.js.
+# None means no reliable endpoint was identified for this count.
+MARKS = {
+    1: [27, 39, 60, 78, 93, 102, 123, 138, 162, 180, 198, 208, 226, 258, 277, 309, 325, 346],
+    2: [30, 45, 66, 81, 102, 120, 135, 165, 183, 216, 234, 252, 273, 291, 310, 338, 361, 395],
+    3: [44, 75, 92, 124, 147, 164, 182, 195, 214, 228, 247, 264, 284, 316, 335, 370, 397, 419, 451, 482],
+    4: [45, None, 79, 93, 115, 141, 157, 206, 226, 257, 272, 303, 325, 353, 368, 378, 391, 404, 432, 460],
+    5: [45, None, 54, 67, 90, 121, 151, 165, 186, None, None, None, 263, 295, 313, 353, 374, 416, 442, 475],
+    6: [30, 55, 66, 99, 117, 159, 188, 212, 243, 309, 334, 372, 401, 414, 445, 465, 481, 504, 532],
+    7: [31, 57, 75, 102, 117, 135, 150, 159, 177, 189, 258, 287, 309, 327, 350, 368, 387, 407, 425, 444, 465, 481, 502, 520, 538],
+    8: [31, 41, 75, 92, 110, 194, 226, 313, 342, 352, 388, 405, 430, 447, 468, 492, 512, 529, 590, 611, 619, 624, 633, 654, 664, 669, 681],
+}
+
+
+def landmark_quality(frame):
+    """Require complete groups as used by the live 2D comparison."""
+    points = list(zip(*[iter(frame)]*3))
+    visible = {i for i, (x,y,c) in enumerate(points)
+               if c >= SCALE / 2 and 0 <= x <= SCALE and 0 <= y <= SCALE}
+
+    def bone(i, j):
+        if i not in visible or j not in visible:
+            return False
+        x, y = points[i][:2]
+        u, v = points[j][:2]
+        return ((x-u)*16/9)**2 + (y-v)**2 >= .00002*SCALE*SCALE
+
+    groups = [sum(bone(i, i+2) for i in range(offset, offset+4)) for offset in (0,6)]
+    valid = (len(visible) >= 8 and min(groups) >= 2 and (bone(0,6) or bone(1,7))
+             and all({i,i+1} & visible for i in [0,4,6,10]))
+    return len(visible) if valid else 0
+
+
+def export(n, frames):
+    times = MARKS[n]
+    marked = [i for i in times if i is not None]
+    if marked != sorted(set(marked)) or not 0 <= marked[0] <= marked[-1] < len(frames):
+        raise ValueError("Invalid mark sequence")
+    for count, i in enumerate(times, 1):
+        if i is None:
+            print(f"  {count}: no reference")
+        elif landmark_quality(frames[i]) < 10:
+            options = {k: landmark_quality(frames[k]) for k in range(i-3,i+4)}
+            print(f"  {count} at {i}, visible joints near mark:", options)
+    if any(landmark_quality(frames[i]) == 0 for i in marked):
+        raise ValueError(f"Unreliable pose in form {n}")
+    clip = dict(fps=15, aspect=16/9, indices=INDICES, scale=SCALE, frames=frames, marks=times)
+    folder = Path("poses")
+    folder.mkdir(exist_ok=True)
+    (folder / f"t{n}.json").write_text(
+        json.dumps(clip, separators=(",",":"), allow_nan=False) + "\n", encoding="utf-8")
+
+
 def main():
+    if sys.argv[1:2] == ["--video-check"]:
+        from check_reference import main as review_intervals
+        sys.argv.pop(1)
+        review_intervals()
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sheets", action="store_true", help="Use Pillow to draw landmarks for manual review")
     parser.add_argument("--stride", type=int, default=3)
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--stop", type=int, default=10000)
     parser.add_argument("--form", type=int, choices=range(1,9))
+    parser.add_argument("--export", action="store_true", help="Write pose clips to ./poses")
     args = parser.parse_args()
     with dataset() as data:
         for n, suffix in enumerate(["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"], 1):
@@ -110,6 +171,8 @@ def main():
             frames = list(poses(rows))
             name = f"t{n}"
             print(name, len(rows), "at 30 fps ->", len(frames), "at 15 fps")
+            if args.export:
+                export(n, frames)
             if args.sheets:
                 sheet(name, frames, args.stride, args.start, args.stop)
 
