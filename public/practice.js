@@ -1,3 +1,4 @@
+import {videos} from './videos.js'
 import {measure,decode,openTracker} from './analysis.js'
 import {draw} from './skeleton.js'
 import {feedback,bestWindow,summary} from './report.js'
@@ -7,16 +8,46 @@ const credit='<a target="_blank" rel="noopener noreferrer" href="https://doi.org
 export function practice({$,mode,direction,showResult}) {
   let form,idx=0,options,clip,loading=false,error=false,scores=[],ref=null,me=null
   let active=false,live=null,run=null,play=null,epoch=0,complete=false
+  let watching=false,demoUrl=null,demoRecord=null
+  const demo=$('demo')
   const custom=new Map()
-  const source=teacherFile($,custom,()=>{scores=Array(form.moves.length).fill(null);goto(idx)})
+  const source=teacherFile($,custom,(n)=>{scores=Array(form.moves.length).fill(null);goto(n??idx)})
   const local=()=>custom.get(form.id)?.[idx]
   const text=(id,value)=>{$(id).textContent=value}
   const target=()=>local()||(clip && clip.marks[idx]!=null?decode(clip,clip.marks[idx]):null)
 
+  function showTeacher(record){
+    if(demoRecord===record)return
+    demoRecord=record
+    demo.pause()
+    demo.onloadedmetadata=null
+    demo.removeAttribute('src')
+    demo.load()
+    if(demoUrl)URL.revokeObjectURL(demoUrl)
+    demoUrl=null
+    demo.hidden=!record
+    if(!record)return
+    demo.onloadedmetadata=()=>{if(record===demoRecord)demo.currentTime=record.time}
+    demo.onerror=()=>{if(demoRecord===record){demo.hidden=true;$('ref').hidden=false}}
+    demo.src=demoUrl=URL.createObjectURL(record.file)
+  }
+  function player(enabled){
+    watching=enabled
+    const box=$('embed')
+    box.hidden=!enabled
+    box.replaceChildren()
+    if(!enabled)return
+    const frame=document.createElement('iframe')
+    frame.title=form.name+' 공식 시범 영상'
+    frame.allow='fullscreen; encrypted-media; picture-in-picture'
+    frame.referrerPolicy='strict-origin-when-cross-origin'
+    frame.src='https://www.youtube-nocookie.com/embed/'+new URL(videos[form.id]).searchParams.get('v')+'?playsinline=1'
+    box.append(frame)
+  }
   function render(){
     const [dir,stance,name]=form.moves[idx]
     text('count','동작 '+(idx+1)+' / '+form.moves.length)
-    text('mode',mode(options))
+    text('mode',watching?'따라 하기':mode(options))
     $('bar').max=form.moves.length;$('bar').value=idx+1
     text('move',name);$('move').classList.toggle('long',name.length>18)
     $('direction').innerHTML=direction(dir);text('stance',stance)
@@ -24,36 +55,59 @@ export function practice({$,mode,direction,showResult}) {
     $('prev').disabled=idx===0||!!run
     $('next').disabled=!!run
     text('next',idx===form.moves.length-1?'결과 보기':'다음 동작')
-    ref=target()
+    ref=watching?null:target()
+    showTeacher(watching?null:local()||null)
+    $('ref').hidden=watching||!demo.hidden
+    text('filmLabel',watching?'자세 연습':'시범 영상')
+    $('filmMode').setAttribute('aria-pressed',watching)
+    $('filmMode').disabled=!!run
     draw($('ref'),ref)
-    $('replay').hidden=!clip||!!local()||!ref||!!run
-    $('noRef').hidden=!!ref
+    $('replay').hidden=!ref||!!run
+    $('noRef').hidden=!!ref||watching
     text('noRef',loading?'시범을 불러오고 있어요.':error?'시범을 열지 못했어요. 다시 연습을 열어 주세요.':'교사 시범을 불러와\n기준 자세를 지정해 주세요.')
+    $('refName').hidden=watching
     text('refName',local()?'교사 시범':'기준 자세')
-    $('credit').innerHTML=local()?'선생님이 지정한 자세예요. 이 탭에서만 쓸 수 있어요.':clip?credit:'처음 바라본 쪽을 정면으로 표시해요.'
+    $('credit').innerHTML=watching?'<a href="'+videos[form.id]+'" target="_blank" rel="noopener noreferrer">국기원 · YouTube에서 열기 ↗</a><br>영상에 맞춰 다음 동작을 눌러 주세요.':local()?'선생님이 지정한 자세예요. 이 탭에서만 쓸 수 있어요.':clip?credit:'처음 바라본 쪽을 정면으로 표시해요.'
     $('loadRef').disabled=!!run
     $('on').disabled=!!live||!!run
-    text('run',run?'연습 멈추기':!live?.ready?options.flow?'순서대로 보기':'카메라 켜기':ref?'비교 시작':options.flow?'순서대로 보기':'기준 지정')
+    text('run',run?'연습 멈추기':watching?'자세 연습':!ref&&!options.flow?'교사 기준 지정':!live?.ready?options.flow?'순서대로 보기':'카메라 켜기':ref?'비교 시작':'순서대로 보기')
     $('run').disabled=!!(live&&!live.ready)||loading
     $('run').classList.toggle('stop',!!run)
-    reading(scores[idx])
+    reading(watching?null:scores[idx],watching?'시범을 보며 따라 해요. 점수를 보려면 자세 연습을 눌러 주세요.':null)
   }
   function reading(result,description){
+    text('parts',result?result.parts.map((v,i)=>['팔','다리','몸통'][i]+' '+Math.round(v)).join(' · '):'')
     text('score',result?result.score+'점':'— 점')
     text('hint',description||(result?feedback(result):!ref?'기준 없이 순서와 방향을 익힐 수 있어요.':!live?.ready?'카메라를 켜면 시범과 내 자세를 비교해요.':'시범과 같은 방향으로 서서 비교를 시작해 보세요.'))
   }
   function stopPreview(){
     cancelAnimationFrame(play);play=null
+    demo.pause()
+    if(demoRecord&&demo.readyState)demo.currentTime=demoRecord.time
     if(ref)draw($('ref'),ref)
-    text('replay','동작 보기')
+    text('replay','다시 보기')
   }
   function preview(){
     if(play){stopPreview();return}
-    if(!clip||!ref)return
-    const end=clip.marks[idx]
-    const start=clip.marks.slice(0,idx).reverse().find(v=>v!=null)??Math.max(0,end-45)
-    const then=performance.now()
+    if(!ref||watching)return
     text('replay','멈추기')
+    if(demoRecord&&!demo.hidden){
+      const record=demoRecord,prev=custom.get(form.id)?.[idx-1]
+      const start=prev?.file===record.file&&prev.time<record.time?prev.time:record.time-2
+      demo.currentTime=Math.max(0,start)
+      demo.playbackRate=.7
+      demo.play().catch(()=>{if(record===demoRecord)stopPreview()})
+      function watch(){
+        if(demo.ended||demo.currentTime>=record.time||record!==demoRecord){stopPreview();return}
+        play=requestAnimationFrame(watch)
+      }
+      play=requestAnimationFrame(watch)
+      return
+    }
+    if(!clip||local()){stopPreview();return}
+    const end=clip.marks[idx]
+    const start=idx===0?0:clip.marks[idx-1]??Math.max(0,end-12)
+    const then=performance.now()
     function frame(now){
       const n=start+Math.floor((now-then)*clip.fps/1800)
       if(n>=end){stopPreview();return}
@@ -67,9 +121,10 @@ export function practice({$,mode,direction,showResult}) {
   }
   function goto(n){
     pause();idx=n;complete=false;render()
+    if(!watching&&!$('source').open)$('run').focus({preventScroll:true})
   }
   function finish(){
-    pause();off()
+    pause();player(false);off();render()
     showResult({scores,summary:summary(scores,form.moves.length,options.pass)})
   }
   function next(){
@@ -78,15 +133,18 @@ export function practice({$,mode,direction,showResult}) {
   }
   function timed(){
     if(run){pause();return}
-    if(!live?.ready&&!options.flow){on();return}
+    if(watching){$('filmMode').click();return}
     if(!ref&&!options.flow){$('loadRef').click();return}
+    if(!live?.ready&&!options.flow){on();return}
     stopPreview()
     run={begin:performance.now()+(live?.ready?3000:0),samples:[]}
     run.timer=setInterval(tick,100)
-    complete=false;render();tick()
+    complete=false;render();if(ref)preview();tick()
   }
   function tick(){
+    if(!run)return
     const now=performance.now(),elapsed=now-run.begin
+    text('parts','')
     if(elapsed<0){text('score',Math.ceil(-elapsed/1000)+'초');text('hint','준비해 주세요. 곧 비교를 시작해요.');return}
     const left=Math.ceil((5000-elapsed)/1000)
     if(left>0){
@@ -98,7 +156,7 @@ export function practice({$,mode,direction,showResult}) {
     const result=bestWindow(run.samples)
     if(live)scores[idx]=result
     if(options.flow&&idx+1<form.moves.length){
-      idx++;run.begin=now;run.samples=[];render();return
+      stopPreview();idx++;run.begin=now;run.samples=[];render();if(ref)preview();return
     }
     pause();complete=true
     if(options.flow)finish()
@@ -108,7 +166,7 @@ export function practice({$,mode,direction,showResult}) {
       if(result)$('next').focus()
     }
   }
-  function off(message='팔과 다리가 다 보이게 서세요.'){
+  function off(message='전신이 보이게 서 주세요.'){
     const old=live;live=null
     if(old){
       cancelAnimationFrame(old.raf)
@@ -147,8 +205,11 @@ export function practice({$,mode,direction,showResult}) {
             current.time=video.currentTime;last=now
             me=model.detect(video);draw($('me'),me,true)
             const value=ref&&measure(me,ref)
-            text('camState',!me?'한 명만 전신이 보이게 서세요.':!ref?'기준 자세를 지정해 주세요.':value?'자세를 인식했어요.':'손목과 발목까지 보여 주세요.')
-            if(run&&now>=run.begin&&now<run.begin+5000)run.samples.push(value)
+            text('camState',!me?'한 명만 전신이 보이게 서세요.':watching?'시범을 보며 따라 해요.':!ref?'기준 자세를 지정해 주세요.':value?'자세를 인식했어요.':'손목과 발목까지 보여 주세요.')
+            if(run&&now>=run.begin&&now<run.begin+5000){
+              if(now-run.last>550)run.samples.push(null)
+              run.last=now;run.samples.push(value)
+            }
           }
           current.raf=requestAnimationFrame(frame)
         }catch{off('자세를 읽지 못했어요. 카메라를 다시 켜 주세요.')}
@@ -158,27 +219,31 @@ export function practice({$,mode,direction,showResult}) {
       if(live===current)off(e.name==='NotAllowedError'?'주소창에서 카메라를 허용한 뒤 다시 켜 주세요.':e.name==='NotFoundError'?'카메라 연결과 보안 연결을 확인해 주세요.':'카메라를 쓰는 다른 앱을 닫고 다시 켜 주세요.')
     }
   }
-  function open(f,n,s){
+  function open(f,n,s,watch=false){
     active=true;form=f;idx=n;options=s;complete=false
     scores=Array(f.moves.length).fill(null);clip=null;error=false
     const token=++epoch
     text('formName',f.name)
     loading=f.id[0]==='t'
+    player(watch)
     render()
+    if(watch)$('on').focus({preventScroll:true})
+    else if(!loading)$('run').focus({preventScroll:true})
     if(loading)fetch('/assets/poses/'+f.id+'.json').then(r=>r.json()).then(data=>{
       if(data.marks.length!==f.moves.length)throw Error('Invalid motion')
       if(token===epoch)clip=data
-    }).catch(()=>{if(token===epoch)error=true}).finally(()=>{if(token===epoch){loading=false;render()}})
+    }).catch(()=>{if(token===epoch)error=true}).finally(()=>{if(token===epoch){loading=false;render();if(!watching&&!run&&!live&&document.activeElement===document.body)$('run').focus({preventScroll:true})}})
   }
   function stop(){
-    active=false;epoch++;pause();off();source.release()
+    active=false;epoch++;pause();off();source.release();player(false);showTeacher(null);custom.clear()
     scores=[];ref=clip=null
   }
   $('on').onclick=on;$('off').onclick=()=>off()
   $('replay').onclick=preview;$('prev').onclick=()=>goto(idx-1)
   $('next').onclick=next;$('run').onclick=timed
-  $('loadRef').onclick=()=>{off();source.open(form,idx)}
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){off();$('film').pause()}})
+  $('filmMode').onclick=()=>{pause();player(!watching);complete=false;render();$('run').focus({preventScroll:true})}
+  $('loadRef').onclick=()=>{player(false);off();source.open(form,idx)}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){off();$('film').pause();if(watching){player(false);render()}}})
   window.addEventListener('pagehide',()=>{stop();custom.clear()})
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   window.addEventListener('resize',()=>{if(active){draw($('ref'),ref);draw($('me'),me,true)}})
