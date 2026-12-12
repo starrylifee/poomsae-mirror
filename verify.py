@@ -5,7 +5,7 @@ Mendeley Data V1 'Download All' archive. Tests decode a licensed clip only in
 memory. Never request a physical camera or save a video frame.
 """
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -58,7 +58,7 @@ def sample(path):
 
 def check(browser, url, args):
     page = browser.new_page()
-    page.set_default_timeout(10000)
+    page.set_default_timeout(20000 if args.deployed else 10000)
     errors, unexpected = [], []
     page.on('pageerror', lambda e: (errors.append(str(e)),print('page error:',str(e))))
     page.on('console', lambda m: print('browser:', m.text[:220]) if m.type=='error' else None)
@@ -80,7 +80,12 @@ def check(browser, url, args):
         w,h=page.evaluate('''()=>[document.documentElement.scrollWidth-innerWidth,document.documentElement.scrollHeight-innerHeight]''')
         print(name, 'overflow:',w,h)
         assert w <= 1 and (not desktop or h <= 1),name
-    page.goto(url)
+    page.goto(url,timeout=30000)
+    if args.deployed:
+        assert page.locator('meta[property="og:image"]').get_attribute('content')==url+'/og.png'
+        for path in ['/privacy.html','/assets/poses/t8.json','/og.png']:
+            assert page.request.get(url+path).ok
+        assert page.request.get(url+'/missing-local-file.mp4').status==404
     page.wait_for_selector('#choices button')
     for width,height in [(1366,768),(1920,1080),(390,844),(360,640),(768,1024)]:
         page.set_viewport_size(dict(width=width,height=height))
@@ -154,7 +159,7 @@ def check(browser, url, args):
         page.wait_for_selector('#mark:enabled')
         page.evaluate("""async()=>{let v=document.querySelector('#film');await new Promise(r=>{v.onseeked=r;v.currentTime=1.81})}""")
         page.click('#mark')
-        page.wait_for_selector('#mark:enabled', timeout=35000)
+        page.wait_for_selector('#mark:enabled', timeout=60000)
         print('Local teacher input:',page.inner_text('#fileInfo'))
         assert '1개 동작' in page.inner_text('#fileInfo')
         page.click('#done')
@@ -191,13 +196,16 @@ def check(browser, url, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--deployed',action='store_true',help='Run against the public production site instead of a local server')
     parser.add_argument('--sample',type=Path)
     parser.add_argument('--lint', action='store_true',help='Use local design and Korean UX linters when installed')
     parser.add_argument('--scene',action='store_true')
     parser.add_argument('--brand',type=Path,help='Local copy of the AppTteul brand directory')
     args=parser.parse_args()
+    import sys
+    if hasattr(sys.stdout,'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     if args.lint:
-        import sys
         skills=Path.home()/'.codex/skills'
         for script, files in [
             ('design/scripts/diagnose.py',['public']),
@@ -206,7 +214,8 @@ def main():
         ]:
             if (skills/script).is_file():
                 subprocess.run([sys.executable,'-X','utf8','-I',str(skills/script),*files],check=True)
-    with server() as url, sync_playwright() as playwright:
+    target = nullcontext('https://poomsae-mirror.vercel.app') if args.deployed else server()
+    with target as url, sync_playwright() as playwright:
         browser=playwright.chromium.launch(channel='chrome',headless=True)
         try:
             check(browser,url,args)
