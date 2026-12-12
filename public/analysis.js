@@ -8,29 +8,52 @@ export const edges = [...groups.flat(), [11,12], [23,24]]
 export const indices = [11,12,13,14,15,16,23,24,25,26,27,28]
 export const mean = a => a.length ? a.reduce((s,n)=>s+n,0)/a.length : null
 export const visible = p => p && p.every(Number.isFinite) && p[2]>=.5 && p[0]>=0 && p[0]<=1 && p[1]>=0 && p[1]<=1
-export function usable(pose) {
-  if(!pose || !Number.isFinite(pose.aspect) || pose.aspect<=0) return false
-  const ok = i=>visible(pose.p[i])
-  return indices.filter(ok).length>=8 && [[11,12],[15,16],[23,24],[27,28]].every(pair=>pair.some(ok))
+const valid=pose=>pose?.p && Number.isFinite(pose.aspect) && pose.aspect>0
+const inFrame=(pose,i)=>visible(pose.p[i])
+function vector(pose,s,e){
+  if(!inFrame(pose,s)||!inFrame(pose,e))return null
+  const [x,y,v]=pose.p[s],[u,w,t]=pose.p[e]
+  const dx=(u-x)*pose.aspect,dy=w-y
+  const length=Math.hypot(dx,dy)
+  return length>.004 ? [dx/length,dy/length,Math.min(v,t)] : null
 }
-export function measure(a,b) {
-  if(!usable(a)||!usable(b)) return null
-  const parts=groups.map(bones=>{
-    const differences=[]
-    for(const [s,e] of bones) {
-      const [p,q,r,t]=[a.p[s],a.p[e],b.p[s],b.p[e]]
-      if(![p,q,r,t].every(visible)) continue
-      const x=(q[0]-p[0])*a.aspect, y=q[1]-p[1]
-      const u=(t[0]-r[0])*b.aspect, v=t[1]-r[1]
-      const length=Math.hypot(x,y)*Math.hypot(u,v)
-      if(length < .00002) continue
-      const angle=Math.acos(Math.max(-1,Math.min(1,(x*u+y*v)/length)))
-      differences.push(100*(1-angle/Math.PI))
+
+// Full-body evidence needs both lower legs. A passing kick alone is not enough.
+export function framing(pose){
+  if(!valid(pose))return 'none'
+  const seen=bones=>bones.some(([s,e])=>vector(pose,s,e))
+  if(!seen(groups[0])&&!seen(groups[2])&&!vector(pose,11,12))return 'none'
+  return vector(pose,25,27)&&vector(pose,26,28)&&[23,24].some(i=>inFrame(pose,i))
+    ? 'full' : 'upper'
+}
+
+export function measure(a,b,allowUpper=true){
+  const frame=framing(a)
+  if(!valid(b)||frame==='none'||(frame==='upper'&&!allowUpper))return null
+  const evidence=[]
+  function compare(bones){
+    const scores=[]
+    for(const [s,e] of bones){
+      const live=vector(a,s,e),target=vector(b,s,e)
+      if(!live||!target)continue
+      const dot=live[0]*target[0]+live[1]*target[1]
+      const angle=Math.acos(Math.max(-1,Math.min(1,dot)))
+      scores.push(100*(1-angle/Math.PI))
+      evidence.push(Math.min(live[2],target[2]))
     }
-    return differences.length>=bones.length/2 ? mean(differences) : null
-  })
-  if(parts.includes(null)) return null
-  return {parts,score:Math.round(mean(parts))}
+    return mean(scores)
+  }
+  const arms=compare(groups[0])
+  // At a desk even the hips may be below the frame. Compare the shoulder
+  // line in that case. Never use extrapolated hips, knees or ankles.
+  const trunk=compare(groups[2])??compare([[11,12]])
+  const legs=frame==='full'?compare(groups[1]):null
+  if((legs==null&&!allowUpper)||(arms==null&&trunk==null))return null
+  const parts=[arms,legs,trunk]
+  const upper=legs==null
+  const coverage=Math.min(1,evidence.length/(upper?5:10))
+  return {parts,upper,score:Math.round(mean(parts.filter(Number.isFinite))),
+    confidence:mean(evidence)*coverage}
 }
 export function decode(clip,n) {
   const row=clip.frames[n], p=[]
@@ -43,7 +66,8 @@ export async function openTracker(live=true) {
   const files=await FilesetResolver.forVisionTasks('/vision/wasm')
   const model=await PoseLandmarker.createFromOptions(files,{
     baseOptions:{modelAssetPath:'/assets/pose_landmarker_lite.task',delegate:'CPU'},
-    runningMode:live?'VIDEO':'IMAGE',numPoses:2,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.55
+    runningMode:live?'VIDEO':'IMAGE',numPoses:live?1:2,
+    minPoseDetectionConfidence:live ? .35:.45,minPosePresenceConfidence:live ? .4:.55
   })
   return {
     detect(video) {

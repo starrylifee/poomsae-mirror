@@ -44,7 +44,7 @@ export function teacherFile($,custom,update){
       model=await openTracker(false)
       if(token!==attempt)return
       const pose=model.detect(still)
-      if(!measure(pose,pose)){say('한 사람의 전신이 보이는 순간을 골라 다시 눌러 주세요.');return}
+      if(!measure(pose,pose,false)?.parts.every(Number.isFinite)){say('한 사람의 전신이 보이는 순간을 골라 다시 눌러 주세요.');return}
       const refs=custom.get(form.id)||[]
       refs[n]={...pose,file:selectedFile,time:position};custom.set(form.id,refs)
       index.value=Math.min(n+1,form.moves.length-1)

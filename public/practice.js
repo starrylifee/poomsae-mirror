@@ -1,8 +1,8 @@
 import {videos} from './videos.js'
-import {measure,decode,openTracker,usable} from './analysis.js'
+import {measure,decode,openTracker,framing} from './analysis.js'
 import {draw,drawLive} from './skeleton.js'
 import {plan,position} from './timeline.js'
-import {feedback,bestWindow,summary} from './report.js'
+import {feedback,pickReading,summary} from './report.js'
 import {teacherFile} from './teacher-file.js'
 
 const countdownMs=3000,singleMs=5000
@@ -11,7 +11,9 @@ export function practice({$,mode,direction,showResult,locked}) {
   let form,idx=0,options,clip,loading=false,error=false,scores=[],ref=null,me=null
   let active=false,live=null,run=null,preview=null,epoch=0,complete=false
   let watching=false,slow=false,steps=[],raf=null,frameIndex=null
-  let teacher=null
+  let teacher=null,body='none',misses=[],failure='',demoComplete=false
+  const eligible=()=>body==='full'||(body==='upper'&&options.allowUpper)
+  const hasTarget=()=>options.flow?steps.some(s=>s.canScore):!!ref
   const demo=$('demo'),video=$('camera'),panel=video.closest('.live')
   const liveFrame=$('liveFrame'),liveContext=liveFrame.getContext('2d',{alpha:false})
   video.muted=true
@@ -26,7 +28,7 @@ export function practice({$,mode,direction,showResult,locked}) {
   const local=()=>custom.get(form.id)?.[idx]
   const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
   const focusRun=()=>{if(!$('source').open)$('run').focus({preventScroll:true})}
-  const resetScores=()=>{scores=Array(form.moves.length).fill(null)}
+  const resetScores=()=>{scores=Array(form.moves.length).fill(null);misses=[];failure='';demoComplete=false}
   const buildPlan=()=>{steps=plan(clip,form.moves.length,custom.get(form.id),options.flow&&slow)}
   const guide=()=>live?.ready&&$('overlay').checked?ref:null
   const paintLive=()=>drawLive($('me'),me,guide())
@@ -119,6 +121,8 @@ export function practice({$,mode,direction,showResult,locked}) {
     $('normal').disabled=$('slow').disabled=playing
     $('normal').setAttribute('aria-pressed',!slow)
     $('slow').setAttribute('aria-pressed',slow)
+    $('demoOnly').hidden=!flow||!!run
+    $('demoOnly').disabled=loading
     $('again').hidden=!(flow&&run)
     $('prev').hidden=$('next').hidden=!!run
     $('prev').disabled=idx===0||!!run
@@ -143,17 +147,27 @@ export function practice({$,mode,direction,showResult,locked}) {
     text('refName',record?'교사 시범':'기준 자세')
     $('credit').innerHTML=watching?'<a href="'+videos[form.id]+'" target="_blank" rel="noopener noreferrer">국기원 · YouTube에서 열기 ↗</a><br>영상에 맞춰 다음 동작을 눌러 주세요.':record?'선생님이 지정한 자세예요. 이 탭에서만 쓸 수 있어요.':clip?credit:'처음 바라본 쪽을 정면으로 표시해요.'
     $('loadRef').disabled=playing
+    controls()
+    updateReading()
+  }
+  function controls(){
+    const playing=!!run&&!run.paused
+    const setup=!watching&&!run&&(options.flow||!!live)
+    text('myLabel',setup?'자리 잡기':'내 자세')
+    $('on').hidden=!!run?.demo
     $('on').disabled=!!live||playing
+    $('again').disabled=!run?.demo&&!eligible()
     let action=complete?'다시 비교':'비교 시작'
     if(run)action=playing?'일시정지':'이어 하기'
     else if(watching)action='자세 연습'
-    else if(flow)action='처음부터 끝까지'
-    else if(!ref)action='교사 기준 지정'
-    else if(!live?.ready)action='카메라 켜기'
+    else if(!hasTarget()&&!loading)action=error?'시범 다시 불러오기':'교사 기준 지정'
+    else if(!live)action='카메라 켜기'
+    else if(!eligible())action='자리 잡는 중'
+    else if(options.flow)action='연습 시작'
     text('run',action)
-    $('run').disabled=loading||!!(live&&!live.ready)
+    $('run').disabled=loading||(!watching&&hasTarget()&&(!run||run.paused)&&!run?.demo&&!!live&&!eligible())
+    if(run?.paused&&!run.demo&&!live)text('run','카메라 켜기')
     $('run').classList.toggle('stop',playing)
-    updateReading()
   }
   function updateReading(){
     const flow=options.flow
@@ -162,25 +176,32 @@ export function practice({$,mode,direction,showResult,locked}) {
     const duration=flow?steps[idx].duration:singleMs
     const remaining=run&&!countdown&&ref&&live?.ready?Math.ceil((duration-run.elapsed)/1000):null
     $('bar').value=idx+(run?Math.max(0,Math.min(1,run.elapsed/duration)):1)
-    text('parts',result?result.parts.map((v,i)=>['팔','다리','몸통'][i]+' '+Math.round(v)).join(' · '):'')
+    const parts=result?.parts.map((v,i)=>v==null?'':['팔','다리','몸통'][i]+' '+Math.round(v)).filter(Boolean)
+    if(result?.upper)parts.unshift('상체만')
+    text('parts',parts?.join(' · ')||'')
     let score='— 점'
     if(countdown)score=Math.ceil(-run.elapsed/1000)+'초'
+    else if(run?.demo)score='시범'
     else if(result)score=result.score+'점'
     else if(remaining)score=remaining+'초'
-    else if(run&&(!ref||!live?.ready))score='미측정'
+    else if(run&&!ref)score='기준 없음'
     text('score',score)
     let hint
     if(watching)hint='시범을 보며 따라 해요. 비교하려면 자세 연습을 눌러 주세요.'
-    else if(run?.paused)hint=live?.ready?'잠시 멈췄어요.':'잠시 멈췄어요. 카메라를 켜야 점수를 잴 수 있어요.'
-    else if(countdown)hint=live?.ready?'전신이 보이게 준비해 주세요.':'곧 시작해요. 카메라가 꺼져 있어 미측정으로 남아요.'
-    else if(flow&&!live?.ready)hint=run?'카메라가 꺼져 있어 미측정으로 남아요.':'카메라를 먼저 켜면 비교할 수 있어요. 끄고 시작하면 미측정으로 남아요.'
-    else if(!ref)hint='기준이 없어 미측정으로 남아요. 순서와 방향을 따라 해요.'
-    else if(run)hint=flow&&run.elapsed<steps[idx].sampleFrom?'시범을 따라 해요.':(result&&!flow?remaining+'초 더 ':'')+'마지막 자세를 유지해요.'
+    else if(run?.paused)hint='잠시 멈췄어요.'
+    else if(run?.demo)hint='점수 없이 시범을 따라 해요.'
+    else if(!loading&&!hasTarget())hint=error?'기준 자세를 다시 불러와 주세요.':'교사 시범에서 기준 자세를 지정해 주세요.'
+    else if(!live&&result)hint=feedback(result)
+    else if(!live)hint=flow?'카메라를 켜거나 시범만 볼 수 있어요.':'카메라를 켜면 자세를 비교해요.'
+    else if(!eligible()&&(!run||countdown))hint=body==='upper'?'이 수업은 전신이 보여야 시작할 수 있어요.':'어깨와 팔이 보이게 자리를 잡아 주세요.'
+    else if(countdown)hint=body==='upper'?'상체만 보여도 괜찮아요. 팔을 따라 움직여요.':'곧 시작해요. 시범을 따라 해요.'
+    else if(!ref)hint='이 동작은 기준 자세가 없어요.'
+    else if(run)hint=run.elapsed<steps[idx].motion?'시범을 따라 해요.':'마지막 자세를 잠시 유지해요.'
     else if(result)hint=feedback(result)
-    else if(complete)hint='전신이 보이게 다시 해 보세요.'
-    else if(!live?.ready)hint='카메라를 켜면 시범과 내 자세를 비교해요.'
-    else hint=flow?'첫 동작부터 이어서 연습해요.':'시범과 같은 방향으로 서 주세요.'
-    if(guide())hint+=' 노란 점선은 목표 자세, 주황색은 방향이 다른 곳이에요.'
+    else if(complete)hint='카메라를 보고 다시 해 보세요.'
+    else if(body==='upper')hint='상체만 채점할 수 있어요. 준비하면 시작해요.'
+    else hint=flow?'준비하면 연습 시작을 눌러 주세요.':'시범과 같은 방향으로 서 주세요.'
+    if(guide())hint+=' 노란 점선에 맞춰 보세요.'
     text('hint',hint)
   }
   function schedule(){
@@ -189,6 +210,11 @@ export function practice({$,mode,direction,showResult,locked}) {
   function frame(now){
     raf=null
     if(!active)return
+    if(live?.ready&&now-live.last>800&&me){
+      me=null
+      paintLive()
+      setBody('none')
+    }
     if(run&&!run.paused)advance(now)
     if(preview){
       preview.elapsed=Math.max(0,now-preview.start)*.7
@@ -216,7 +242,6 @@ export function practice({$,mode,direction,showResult,locked}) {
     stopPreview()
     if(!run||run.paused)return
     run.paused=true
-    run.samples=[]
     render()
     focusRun()
   }
@@ -234,11 +259,15 @@ export function practice({$,mode,direction,showResult,locked}) {
     if(!watching)focusRun()
   }
   function finish(){
+    if(run?.demo||watching)demoComplete=true
+    const reason=!steps.some(s=>s.canScore)?'reference':misses.includes('upper')?'upper':
+      misses.includes('absent')?'absent':failure||(!live?'off':body==='none'?'absent':'skipped')
+    failure=reason
     preview=run=null
     player(false)
     disconnect()
     render()
-    showResult({scores,summary:summary(scores,form.moves.length,options.pass)})
+    showResult({scores,demoOnly:demoComplete,reason,missing:steps.map(s=>!s.canScore),summary:summary(scores,form.moves.length,options.pass)})
   }
   function next(){
     if(!active||run)return
@@ -260,11 +289,14 @@ export function practice({$,mode,direction,showResult,locked}) {
     }
     render()
   }
-  function startRun(){
+  function startRun(demo=false){
+    if(!demo&&!eligible())return
+    if(demo)disconnect('시범을 보는 동안 카메라를 꺼요.')
     preview=null
+    demoComplete=false
     if(options.flow){idx=0;resetScores()}
     complete=false
-    run={start:performance.now()+countdownMs,elapsed:-countdownMs,paused:false,samples:[],best:null}
+    run={start:performance.now()+countdownMs,elapsed:-countdownMs,paused:false,demo,best:null}
     render()
     focusRun()
     schedule()
@@ -273,6 +305,7 @@ export function practice({$,mode,direction,showResult,locked}) {
     if(!active||$('run').disabled||document.hidden)return
     if(run){
       if(!run.paused){pause();return}
+      if(!run.demo&&!live){on();return}
       run.start=performance.now()-run.elapsed
       run.paused=false
       render()
@@ -281,16 +314,23 @@ export function practice({$,mode,direction,showResult,locked}) {
       return
     }
     if(watching){$('filmMode').click();return}
-    if(!options.flow){
-      if(!ref){$('loadRef').click();return}
-      if(!live?.ready){on();return}
+    if(!hasTarget()){
+      if(error){loading=true;render();loadClip(form,++epoch)}
+      else $('loadRef').click()
+      return
     }
+    if(!live){on();return}
     startRun()
   }
   function advance(now){
+    if(!run.demo&&run.elapsed<0&&!eligible()){
+      run.start=now-run.elapsed
+      updateReading()
+      return
+    }
     run.elapsed=Math.max(run.elapsed,now-run.start)
     if(!options.flow&&run.elapsed>=singleMs){
-      scores[idx]=run.best
+      saveStep()
       run=null
       complete=true
       render()
@@ -300,11 +340,10 @@ export function practice({$,mode,direction,showResult,locked}) {
     // Carry over partial frames and whole skipped steps without shifting the clock.
     const previous=idx
     while(options.flow&&run.elapsed>=steps[idx].duration){
-      scores[idx]=run.best
+      saveStep()
       if(idx===steps.length-1){finish();return}
       run.start+=steps[idx].duration
       run.elapsed=now-run.start
-      run.samples=[]
       run.best=null
       idx++
     }
@@ -314,21 +353,25 @@ export function practice({$,mode,direction,showResult,locked}) {
       updateReading()
     }
   }
-  function sample(now){
-    if(!run||run.paused||!ref)return
-    const step=steps[idx]
-    const from=options.flow?step.sampleFrom:0
-    const until=options.flow?step.duration:singleMs
-    if(run.elapsed<from||run.elapsed>=until)return
-    if(now-run.last>550)run.samples=[]
-    run.last=now
-    run.samples.push(measure(me,ref))
-    if(run.samples.length>3)run.samples.shift()
-    const best=bestWindow(run.samples)
-    if(best&&(!run.best||best.score>run.best.score)){
-      run.best=best
-      updateReading()
-    }
+  function saveStep(){
+    scores[idx]=run.best
+    misses[idx]=run.best||!ref?null:run.upperSeen?'upper':'absent'
+    run.upperSeen=false
+  }
+  function sample(){
+    if(!run||run.paused||run.demo||run.elapsed<0||!ref)return
+    if(body==='upper'&&!options.allowUpper)run.upperSeen=true
+    const reading=measure(me,ref,options.allowUpper)
+    const motion=options.flow?steps[idx].motion:Math.min(2600,steps[idx].motion)
+    run.best=pickReading(run.best,reading,run.elapsed,motion)
+  }
+  function setBody(value){
+    body=value
+    $('camState').dataset.frame=body
+    text('camState',body==='full'?'전신이 보여요':body==='upper'?
+      '다리가 안 보여요 · 뒤로 물러나요':'사람이 안 보여요')
+    controls()
+    updateReading()
   }
   function recognize(now){
     if(video.readyState<2||now-live.last<65||live.time===video.currentTime)return
@@ -344,12 +387,15 @@ export function practice({$,mode,direction,showResult,locked}) {
       liveContext.drawImage(video,0,0,width,height)
       me=live.model.detect(liveFrame)
     }
-    catch{off('자세 인식에 문제가 생겼어요. 카메라를 다시 켜 주세요.');return}
+    catch{off('자세 인식에 문제가 생겼어요. 카메라를 다시 켜 주세요.','model');return}
     paintLive()
-    text('camState',!me?'한 명만 전신이 보이게 서 주세요.':usable(me)?'자세를 인식했어요.':'손목과 발목까지 보여 주세요.')
-    sample(now)
+    const state=framing(me)
+    if(body!==state)setBody(state)
+    sample()
   }
-  function disconnect(message='전신이 보이게 서 주세요.'){
+  function disconnect(message='팔과 어깨가 보이게 자리를 잡아 주세요.'){
+    body='none'
+    delete $('camState').dataset.frame
     const old=live
     live=me=null
     old?.stream?.getTracks().forEach(t=>t.stop())
@@ -365,7 +411,8 @@ export function practice({$,mode,direction,showResult,locked}) {
     text('camState','')
     old?.model?.close()
   }
-  function off(message){
+  function off(message,reason='off'){
+    failure=reason
     disconnect(message)
     if(!active)return
     if(run&&!run.paused)pause()
@@ -384,11 +431,12 @@ export function practice({$,mode,direction,showResult,locked}) {
     }
   }
   async function on(){
-    if(!active||document.hidden||live||(run&&!run.paused))return
+    if(!active||document.hidden||live||run?.demo||(run&&!run.paused))return
     if(!navigator.mediaDevices?.getUserMedia){
       off('이 환경에서는 카메라를 지원하지 않아요. 보안 연결과 브라우저를 확인해 주세요.')
       return
     }
+    failure=''
     const current=live={last:-Infinity}
     text('cameraInfo','카메라와 자세 인식을 준비하고 있어요.')
     $('off').hidden=false
@@ -407,15 +455,17 @@ export function practice({$,mode,direction,showResult,locked}) {
       return
     }
     if(live!==current)return
+    text('cameraInfo','자세 인식 모델을 불러오고 있어요.')
     try{current.model=await openTracker()}
     catch{
-      if(live===current)off('자세 인식 모델을 불러오지 못했어요. 잠시 후 다시 켜 주세요.')
+      if(live===current)off('자세 인식 모델을 불러오지 못했어요. 잠시 후 다시 켜 주세요.','model')
       return
     }
     if(live!==current){current.model.close();return}
     current.ready=true
     panel.classList.add('ready')
     $('camWait').hidden=true
+    setBody('none')
     render()
     focusRun()
     schedule()
@@ -432,6 +482,7 @@ export function practice({$,mode,direction,showResult,locked}) {
       error=true
     }
     loading=false
+    error=!clip
     buildPlan()
     render()
     if(!watching&&!live&&document.activeElement===document.body)focusRun()
@@ -456,6 +507,7 @@ export function practice({$,mode,direction,showResult,locked}) {
     if(watch)$('on').focus({preventScroll:true})
     else if(!loading)focusRun()
     if(loading)loadClip(f,++epoch)
+    if(options.flow&&!watch&&loading)on()
   }
   function stop(){
     active=false
@@ -476,6 +528,7 @@ export function practice({$,mode,direction,showResult,locked}) {
     stopPreview()
     options.flow=!options.flow
     buildPlan()
+    if(options.flow&&(loading||hasTarget()))on()
     complete=false
     render()
   }
@@ -489,10 +542,10 @@ export function practice({$,mode,direction,showResult,locked}) {
   $('prev').onclick=()=>goto(idx-1)
   $('next').onclick=next
   $('run').onclick=timed
+  $('demoOnly').onclick=()=>startRun(true)
   $('again').onclick=()=>{
     if(!run||!options.flow||document.hidden)return
-    if(live&&!live.ready)disconnect()
-    startRun()
+    startRun(run.demo)
   }
   $('filmMode').onclick=()=>{
     if(run)return
@@ -519,5 +572,5 @@ export function practice({$,mode,direction,showResult,locked}) {
   window.addEventListener('pagehide',stop)
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   window.addEventListener('resize',()=>{if(active){paintReference(true);paintLive()}})
-  return {open,stop,goto,pause,restart:()=>{if(active){resetScores();goto(0)}},index:()=>idx,enter:timed}
+  return {open,stop,goto,pause,restart:()=>{if(active){resetScores();goto(0);if(hasTarget())on()}},index:()=>idx,enter:timed}
 }

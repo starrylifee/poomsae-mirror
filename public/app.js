@@ -77,20 +77,35 @@ function list(){
     if(view==='practice'&&session.index()===n){b.classList.add('current');b.scrollIntoView({block:'center'})}
   }
 }
-function showResult({scores,summary}){
+function showResult({scores,summary,demoOnly,reason,missing}){
   const {score,count,complete,passed}=summary
   const {best,retry}=highlights(scores)
-  const status=!count?'아직 측정한 동작이 없어요':!complete?'모든 동작을 측정하면 합격 여부를 알 수 있어요':passed?'합격 기준에 도달했어요':'조금 더 연습해 보세요'
-  function card(label,i,emptyText){
-    if(i===null)return '<div><b>'+label+'</b><span>'+emptyText+'</span></div>'
+  const upper=scores.filter(s=>s?.upper).length
+  const messages={
+    skipped:'아직 연습을 시작하지 않았어요. 자리를 잡고 연습을 시작해 보세요.',
+    off:'카메라가 꺼져 있었어요. 카메라를 켜고 다시 해 보세요.',
+    absent:'몸이 화면에 안 보였어요. 어깨와 팔이 화면에 들어오게 자리를 잡아 주세요.',
+    upper:'상체만 보였어요. 이 수업에서는 전신이 보여야 점수를 매길 수 있어요.',
+    reference:'기준 자세가 없어요. 교사 시범에서 자세를 지정해 주세요.',
+    model:'자세 인식을 시작하지 못했어요. 카메라를 다시 켜 주세요.'
+  }
+  const status=!count?messages[reason]:!complete?'모든 동작을 측정하면 합격 여부를 알 수 있어요.':passed?'합격 기준에 도달했어요.':'조금 더 연습해 보세요.'
+  function card(label,i){
+    if(i===null)return ''
     return '<button data-index="'+i+'"><b>'+label+' · '+scores[i].score+'점</b><span>'+(i+1)+'번 '+selected.moves[i][2]+'</span></button>'
   }
-  modal('연습 결과','<div class="row resultTop"><h3>'+selected.name+' · '+(count?'평균 '+score+'점':'미측정')+'</h3>'+
-    '<button class="primary" id="restart">처음부터 다시 연습</button></div>'+
-    '<p>측정한 동작 '+count+' / '+scores.length+'개 · 합격 기준 '+options.pass+'점</p><p class="status">'+status+'</p>'+
-    '<div class="highlights">'+card('가장 잘한 동작',best,'카메라를 켜고 자세를 비교해 보세요.')+
-    card('다시 연습할 동작',retry,'두 동작 이상 측정하면 알려 드려요.')+'</div>'+
-    '<div class="steps results">'+scores.map((r,i)=>'<button data-index="'+i+'"><b>'+(i+1)+'</b><span>'+selected.moves[i][2]+'</span><strong>'+(r?r.score+'점':'미측정')+'</strong></button>').join('')+'</div>')
+  const title=demoOnly?'시범만 봤어요':count?'평균 '+score+'점':'미측정'
+  const action=count||demoOnly?'처음부터 다시 연습':'자리 잡고 다시 하기'
+  const detail=demoOnly?'':'<p>측정한 동작 '+count+' / '+scores.length+'개 · 합격 기준 '+options.pass+'점</p>'+
+    (upper?'<p class="scope">상체만 채점한 동작 '+upper+'개</p>':'')+
+    '<p class="status">'+status+'</p>'+
+    (count?'<div class="highlights">'+card('가장 잘한 동작',best)+card('다시 연습할 동작',retry)+'</div>':'')+
+    '<div class="steps results">'+scores.map((r,i)=>{
+      const label=r?(r.upper?'<small>상체만</small>':'')+r.score+'점':missing[i]?'기준 없음':'미측정'
+      return '<button data-index="'+i+'"><b>'+(i+1)+'</b><span>'+selected.moves[i][2]+'</span><strong>'+label+'</strong></button>'
+    }).join('')+'</div>'
+  modal('연습 결과','<div class="row resultTop"><h3>'+selected.name+' · '+title+'</h3>'+
+    '<button class="primary" id="restart">'+action+'</button></div>'+detail)
   $('restart').onclick=()=>{$('modal').close();session.restart()}
   for(const b of $('content').querySelectorAll('[data-index]'))b.onclick=()=>{$('modal').close();session.goto(+b.dataset.index,true)}
 }
@@ -104,11 +119,12 @@ $('help').onclick=()=>{
     <p>파란 선은 왼팔과 왼다리예요. 시범에서 파란 팔을 들면 내 왼팔을 들어요. 처음 바라본 곳이 정면이에요. 화살표는 그 정면을 기준으로 동작을 마칠 때 내가 볼 방향이에요.</p>
     <p>거울 모드를 켜면 내 카메라 영상과 관절선, 기준 자세와 교사 시범이 모두 좌우로 바뀌어요. YouTube 시범 영상은 그대로예요. 거울 모드는 점수에 영향을 주지 않아요.</p>
     <h3>3. 마지막 자세를 잠시 유지해요</h3>
-    <p>주변을 비우고 카메라에 한 명만 전신이 보이게 서 주세요. ‘시범 겹쳐 보기’를 켜면 마지막 자세가 노란 점선으로 보여요. 주황색으로 표시된 팔과 다리의 방향을 맞춰 보세요.</p>
+    <p>‘처음부터 끝까지’를 누르면 카메라를 요청해요. 한 명씩 자리를 잡고 ‘연습 시작’을 눌러요. 책상 앞에서는 상체만 보여도 괜찮아요. 선생님이 상체 채점을 끄면 전신이 보여야 해요. 카메라 없이 순서를 익히려면 ‘시범만 보기’를 눌러요.</p>
+    <p>주변에 움직일 공간을 확보해 주세요. ‘시범 겹쳐 보기’를 켜면 마지막 자세가 노란 점선으로 보여요. 주황색으로 표시된 팔과 다리의 방향을 맞춰 보세요.</p>
     <p>3초 동안 준비한 뒤 시범을 따라 해요. ‘처음부터 끝까지’에서는 시범 길이에 맞춰 다음 동작으로 넘어가요. ‘느리게’를 누르면 동작마다 연습 시간이 1.5배로 늘어나요. ‘한 동작씩’에서는 남은 시간 안에 마지막 자세를 잡아 주세요.</p>
-    <p>카메라를 끄거나 기준 자세가 없으면 미측정으로 남아요. 모든 동작을 측정해야 합격 여부를 알 수 있어요. 점수는 화면 속 팔과 다리, 몸통의 방향을 비교한 연습용이에요.</p>
+    <p>동작을 하는 동안 시범의 끝 자세에 가깝고 관절이 잘 보이는 순간을 골라요. 다리가 안 보이면 팔과 몸통만 비교해요. 모든 동작을 측정해야 합격 여부를 알 수 있어요. 점수는 화면 속 팔과 다리, 몸통의 방향을 비교한 연습용이에요.</p>
     <h3>선생님과 같이 연습할 때</h3>
-    <p>수업 링크를 열면 선생님이 정한 품새와 연습 방식, 합격 기준이 적용돼요. 혼자 연습할 때는 동작 번호 옆에서 연습 방식을 바꿀 수 있어요.</p>
+    <p>수업 링크를 열면 선생님이 정한 품새와 연습 방식, 채점 기준으로 연습해요. 혼자 연습할 때는 동작 번호 옆에서 연습 방식을 바꿀 수 있어요.</p>
     <p>교사 시범은 기기마다 따로 불러와요. 마지막 자세에서 영상을 멈추고 ‘이 자세 지정’을 누르면 그 동작은 선생님이 정한 자세로 비교해요.</p>
   </div>`)
 }
@@ -127,6 +143,7 @@ function updateSettings(){
   $('one').setAttribute('aria-pressed',!draft.flow)
   $('flow').setAttribute('aria-pressed',draft.flow)
   $('modeInfo').textContent=draft.flow?'시범 속도에 맞춰 처음부터 끝까지 이어서 연습해요.':'원하는 때에 다음 동작으로 넘어가요.'
+  $('allowUpper').checked=draft.allowUpper
   $('settingInfo').textContent=draft.ids.length?draft.ids.length+'개 선택 · 링크에는 수업 설정만 담아요.':'품새를 하나 이상 골라 주세요.'
   $('save').disabled=$('copy').disabled=!draft.ids.length
 }
@@ -136,6 +153,7 @@ $('teacher').onclick=()=>{
 $('one').onclick=()=>{draft.flow=false;updateSettings()}
 $('flow').onclick=()=>{draft.flow=true;updateSettings()}
 $('all').onclick=()=>{draft.ids=draft.ids.length===ids.length?[]:ids;draftView()}
+$('allowUpper').onchange=()=>{draft.allowUpper=$('allowUpper').checked}
 $('pass').oninput=updateSettings
 function valid(){
   draft.pass=$('pass').valueAsNumber

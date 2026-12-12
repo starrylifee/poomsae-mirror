@@ -12,3 +12,4 @@ samples/
 *.y4m
 *.log
 *.zip
+__pycache__/

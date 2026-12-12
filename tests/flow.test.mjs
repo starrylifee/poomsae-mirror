@@ -33,7 +33,7 @@ test('all eight built-in timelines play continuously and score only the 161 mark
         assert.equal(entry.start,step.start,label)
         assert.equal(entry.end,step.end,label)
         assert.equal(entry.canScore,mark!=null,label)
-        assert.ok(entry.motion>0 && entry.sampleFrom>=0 && entry.sampleFrom<=entry.motion,label)
+        assert.ok(entry.motion>0 && entry.duration>entry.motion,label)
         assert.equal(entry.duration-entry.motion,hold,label)
       }
       close(slow[i].duration,step.duration*1.5,1)

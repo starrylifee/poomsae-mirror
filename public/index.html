@@ -50,6 +50,7 @@
    <div class="rules">
     <h2>합격 기준</h2>
     <div class="number"><input type="number" id="pass" min="1" max="100" required inputmode="numeric" aria-label="합격 기준 점수">점</div>
+    <label class="allow"><input type="checkbox" id="allowUpper" checked>상체만 채점 허용</label>
     <h2>연습 방식</h2>
     <div class="seg"><button id="one">한 동작씩</button><button id="flow">처음부터 끝까지</button></div>
     <p id="modeInfo"></p>
@@ -77,11 +78,11 @@
      <button id="replay"><i data-icon="play"></i>다시 보기</button>
     </div>
     <div class="view live">
-      <h3>내 자세</h3><button id="off" hidden>카메라 끄기</button>
+      <h3 id="myLabel">내 자세</h3><button id="off" hidden>카메라 끄기</button>
       <video id="camera" muted playsinline></video>
       <canvas id="liveFrame" width="0" height="0" aria-hidden="true"></canvas>
       <canvas id="me" aria-label="내 자세 도식"></canvas>
-      <div class="empty" id="camWait"><i data-icon="camera"></i><span id="cameraInfo">전신이 보이게 서 주세요.</span><button id="on">카메라 켜기</button></div>
+      <div class="empty" id="camWait"><i data-icon="camera"></i><span id="cameraInfo">팔과 어깨가 보이게 자리를 잡아 주세요.</span><button id="on">카메라 켜기</button></div>
       <span id="camState" role="status"></span>
       <div class="viewOptions" role="group" aria-label="화면 설정">
         <label><input type="checkbox" id="mirror" checked>거울 모드</label>
@@ -103,7 +104,7 @@
   </div>
   <div class="bottom row">
     <div id="credit"></div>
-    <div class="actions"><button id="prev" class="outline">이전</button><button id="again" class="outline" hidden>처음부터 다시</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
+    <div class="actions"><button id="prev" class="outline">이전</button><button id="demoOnly" class="outline" hidden>시범만 보기</button><button id="again" class="outline" hidden>처음부터 다시</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
   </div>
 </section>
 </main>

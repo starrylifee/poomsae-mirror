@@ -94,7 +94,7 @@ def check(browser, url, args):
         page.wait_for_selector('#slow', state='visible')
         assert page.is_checked('#mirror')
         assert page.locator('#overlay[type="checkbox"]').is_visible()
-        page.wait_for_selector('button#run:text-is("처음부터 끝까지")')
+        page.wait_for_selector('#cameraInfo:text("허용")')
         page.click('#back')
     page.wait_for_selector('#choices button')
     for width,height in [(1366,768),(1920,1080),(390,844),(360,640),(768,1024)]:
@@ -135,6 +135,8 @@ def check(browser, url, args):
     assert page.locator('#count').inner_text().startswith('동작 2 ')
     page.click('#back')
     page.click('#teacher')
+    assert page.is_checked('#allowUpper')
+    page.uncheck('#allowUpper')
     page.click('#all')
     assert page.locator('#save').is_disabled()
     page.click('[data-form=t1]')
@@ -147,16 +149,17 @@ def check(browser, url, args):
     page.keyboard.press('Enter')
     page.wait_for_selector('#home')
     assert page.locator('#choices button').count()==1
+    assert page.evaluate("localStorage.getItem('poomsae.class.v1')") == 't1.86.1.0'
     page.keyboard.press('Enter')
     page.wait_for_selector('#replay')
-    page.click('#run')
-    page.wait_for_selector('#count:text("동작 2 /")')
-    page.click('#run')
+    page.wait_for_selector('#cameraInfo:text("허용")')
     page.click('#steps')
     page.locator('[data-index="17"]').click()
     page.click('#next')
     assert '0 / 18' in page.inner_text('#content')
-    page.click('#close')
+    assert '카메라가 꺼져' in page.inner_text('#content')
+    page.click('#restart')
+    page.wait_for_selector('#cameraInfo:text("허용")')
     page.click('#back')
     page.goto(url+'/?lesson#class=d1.85.0')
     page.wait_for_selector('#title:text("고려")')
@@ -191,7 +194,7 @@ def check(browser, url, args):
         }""")
         page.click('#on')
         page.wait_for_selector('#run:text("비교 시작")',timeout=35000)
-        page.wait_for_selector('#camState:text("인식했")',timeout=12000)
+        page.wait_for_selector('#camState:text("전신이 보여요")',timeout=12000)
         page.click('#run')
         page.wait_for_selector('#run:text("다시 비교")',timeout=20000)
         print('Local comparison:',page.inner_text('#score'),page.inner_text('#parts'))
@@ -228,6 +231,8 @@ def flow_page(browser, url, width, height, camera_error=None):
         context.on('weberror', lambda error: errors.append(str(error.error)))
         page = context.new_page()
         page.set_default_timeout(60000)
+        assets = {}
+        page.on('response', lambda r: assets.update({r.url.split('/')[-1]: (r.status, r.headers.get('content-type'))}))
         if camera_error == 'NotFoundError':
             page.clock.install()
         if camera_error:
@@ -242,6 +247,11 @@ def flow_page(browser, url, width, height, camera_error=None):
         page.click('#whole')
         page.wait_for_selector('#count:text-is("동작 1 / 18")')
         yield page
+        if not camera_error:
+            wasm = next(v for k,v in assets.items() if k.endswith('.wasm'))
+            model = assets['pose_landmarker_lite.task']
+            print('WASM',wasm,'model',model,flush=True)
+            assert wasm[0] == model[0] == 200 and wasm[1].startswith('application/wasm')
     finally:
         context.close()
         assert not errors, errors
@@ -304,9 +314,8 @@ def check_drawing(page, overlay):
 
 def run_course(page):
     width = page.viewport_size['width']
-    page.click('#on')
     page.wait_for_selector('#camera', state='visible', timeout=60000)
-    page.wait_for_selector('#camState:text("인식했")', timeout=60000)
+    page.wait_for_selector('#camState:text("전신이 보여요")', timeout=60000)
     check_mirror(page, True)
     toggle(page, '#mirror')
     check_mirror(page, False)
@@ -381,8 +390,6 @@ def run_course(page):
     # Keep the observed restart, excluding the partial run from milestone checks.
     restart = page.evaluate('courseCounts.indexOf(1, 1)')
     assert restart > 0, page.evaluate('courseCounts')
-    if page.inner_text('#run').strip() == '처음부터 끝까지' and page.is_enabled('#run'):
-        page.click('#run')
     deadline = time.monotonic() + 80
 
     def remaining_ms():
@@ -390,7 +397,7 @@ def run_course(page):
         assert remaining > 0, 'Course exceeded 80 seconds'
         return max(1, int(remaining * 1000))
 
-    # A score can be brief, and any single movement can be unmeasured.
+    # A score can be brief.
     score_saved = False
     points = page.locator('#score').filter(has_text=re.compile(r'^\s*\d+(?:\.\d+)?\s*점?\s*$'))
     for move in (3, 9, 15):
@@ -426,7 +433,7 @@ def run_course(page):
             match = re.search(r'\s(\d+(?:\.\d+)?)\s*$', text)
         scores.append(float(match[1]) if match else None)
     print(width, 'scores:', scores)
-    assert any(score and 0 < score <= 100 for score in scores), texts
+    assert all(score is not None and 0 <= score <= 100 for score in scores), texts
     flow_shot(page, 'results')
     rows.nth(6).click()
     page.wait_for_selector('#modal', state='hidden')
@@ -447,22 +454,18 @@ def check_camera_errors(browser, url):
     for error, message in [('NotAllowedError', '허용|권한|거부'),
                            ('NotFoundError', '없|찾|연결|장치')]:
         with flow_page(browser, url, 1366, 768, error) as page:
-            page.click('#on')
-            page.wait_for_function('() => window.cameraCalls > 0')
+            page.wait_for_function('() => window.cameraCalls === 1')
             page.locator('#cameraInfo').filter(has_text=re.compile(message)).wait_for(timeout=35000)
             assert page.evaluate("document.querySelector('#camera').srcObject === null")
             flow_shot(page, error)
             if error == 'NotFoundError':
-                page.click('#run')
-                rows = page.locator('#modal .steps.results button')
-                # Allow each animation frame to schedule the next movement.
-                for _ in range(120):
+                page.click('#demoOnly')
+                for _ in range(60):
                     page.clock.fast_forward(1000)
-                    if rows.first.is_visible():
+                    if page.is_visible('#restart'):
                         break
-                assert rows.count() == 18
-                assert all('미측정' in text for text in rows.all_inner_texts())
-                flow_shot(page, 'unmeasured')
+                assert '시범만 봤어요' in page.inner_text('#content')
+                flow_shot(page, 'demo-only')
 
 
 def check_flow(playwright, url, path):
@@ -492,7 +495,12 @@ def check_flow(playwright, url, path):
 
 
 def main():
+    from tools.camera_scenarios import scenarios, audit_poses
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--audit-poses',action='store_true')
+    parser.add_argument('--scenarios',action='store_true')
+    parser.add_argument('--baseline',action='store_true')
+    parser.add_argument('--case',choices=['off','upper','full','away'])
     parser.add_argument('--deployed',action='store_true',help='Run against the public production site instead of a local server')
     parser.add_argument('--sample',type=Path)
     parser.add_argument('--flow',action='store_true',help='Run only the local full-course test with --sample and FFmpeg')
@@ -500,13 +508,16 @@ def main():
     parser.add_argument('--scene',action='store_true')
     parser.add_argument('--brand',type=Path,help='Local copy of the AppTteul brand directory')
     args=parser.parse_args()
-    if args.flow and (not args.sample or not args.sample.is_file()):
-        parser.error('--flow requires --sample .work/taegeuk.zip')
+    if (args.flow or args.scenarios or args.audit_poses) and (not args.sample or not args.sample.is_file()):
+        parser.error('Supply --sample .work/taegeuk.zip')
     if args.flow and args.deployed:
         parser.error('--flow runs only on the local server')
     import sys
     if hasattr(sys.stdout,'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    if args.audit_poses:
+        audit_poses(args.sample, OUT)
+        return
     if args.lint:
         skills=Path.home()/'.codex/skills'
         for script, files in [
@@ -518,6 +529,9 @@ def main():
                 subprocess.run([sys.executable,'-X','utf8','-I',str(skills/script),*files],check=True)
     target = nullcontext('https://poomsae-mirror.vercel.app') if args.deployed else server()
     with target as url, sync_playwright() as playwright:
+        if args.scenarios:
+            scenarios(playwright, url, args, sample, flow_page, OUT)
+            return
         if args.flow:
             check_flow(playwright, url, args.sample)
             return

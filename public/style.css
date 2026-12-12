@@ -70,9 +70,11 @@ footer a{font-weight:600}
 #allowed [aria-pressed=true],.seg [aria-pressed=true],#filmMode[aria-pressed=true]{border-color:var(--blue);background:var(--blue);color:#fff}
 #allowed [aria-pressed=true]:before{content:"";display:block;width:.47em;height:.25em;border-bottom:.1em solid;border-left:.1em solid;transform:rotate(-45deg);margin-top:-.15em}
 #all{padding:.35em;color:var(--blue);font-size:.91em}
-.number{display:flex;align-items:baseline;font-size:1.3em;gap:.4em;margin-bottom:.4em;font-weight:700}
+.number{display:flex;align-items:baseline;font-size:1.3em;gap:.4em;font-weight:700}
 input,select{max-width:100%;border:1px solid #a1afc4;border-radius:10px;background:#fff;padding:.5em}
 #pass{width:4em;padding:.1em;text-align:center;font-size:1.75em;line-height:1.3;font-weight:800}
+.allow{display:flex;gap:.45em;align-items:center;cursor:pointer;font-weight:700}
+.allow input{width:1.12em;height:1.12em;accent-color:var(--blue)}
 .seg button{flex:1}
 #modeInfo{color:var(--muted);font-size:.86em}
 .setup{font-size:1.12rem}
@@ -103,7 +105,10 @@ canvas,#embed,#demo,.empty,iframe{display:block;position:absolute;inset:0;width:
 #replay,#camState{left:50%;transform:translateX(-50%)}
 #replay{bottom:.75rem;border-color:var(--line);font-size:.94rem;white-space:nowrap}
 #off{top:.42rem;right:.5rem;font-size:.86rem;color:#edf5ff;border-color:#718098;background:#141e30ed}
-#camState{bottom:calc(var(--options-height) + .3rem);width:max-content;max-width:96%;padding:.26em .65em;text-align:center;line-height:1.35;font-size:.9rem;background:#0a1426e6;border-radius:.6em;overflow-wrap:anywhere}
+#camState{bottom:calc(var(--options-height) + .3rem);width:max-content;max-width:96%;padding:.26em .65em;text-align:center;line-height:1.35;font-size:1.2rem;font-weight:800;background:#8b2636;border-radius:.48em;overflow-wrap:anywhere}
+#camState[data-frame=full]{background:#096443}
+#camState[data-frame=upper]{background:#ffe3a7;color:#502b03}
+.live:has([data-frame=full]) h3:before{background:#44dfad}
 #camState:empty{display:none}
 .viewOptions{inset:auto 0 0;display:flex;align-items:stretch;justify-content:center;gap:1.35em;height:var(--options-height);font-size:.9rem;font-weight:600;background:#0c1629e8}
 .viewOptions label{display:flex;align-items:center;justify-content:center;gap:.42em;cursor:pointer;line-height:1.25}
@@ -159,7 +164,11 @@ dialog button:has(>i:only-child){padding:.55rem}
 .highlights div span{color:var(--muted)}
 .highlights button span:after{content:" ›";color:var(--blue)}
 .steps.results button{grid-template-columns:1.6em minmax(0,1fr) 4.5em;overflow-wrap:anywhere}
-.results strong{justify-self:end}
+.results strong{justify-self:end;text-align:right}
+.results small{display:block;font-size:.8em;color:var(--blue)}
+#content .scope{color:var(--blue);font-weight:700}
+#practice:has(#demoOnly:not([hidden])) .bottom .actions{flex-wrap:wrap}
+#practice:has(#demoOnly:not([hidden])) .bottom button{padding-inline:.82em}
 .helpText h3,.policy h2{margin:1.3em 0 .45em}
 .helpText h3:first-child{margin-top:0}
 .helpText p+p,.policy p+p{margin-top:.75em}
@@ -274,7 +283,7 @@ footer>div{flex-wrap:wrap;justify-content:center;gap:0 .8em;font-size:13px}
 #off,#replay,#camState{font-size:.8em}
 #off{top:.18rem;right:.24rem;padding:.4em}
 #replay{bottom:.4rem;padding-inline:.6em}
-#camState{padding:.2em .4em}
+#camState{padding:.2em .4em;font-size:.94em}
 .viewOptions{gap:.8em;font-size:clamp(12px,3.2vw,14px)}
 .viewOptions label{gap:.3em}
 .view #demo{height:63%;top:15%}

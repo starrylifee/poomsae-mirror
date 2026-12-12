@@ -40,8 +40,7 @@ export function plan(clip, count, custom = [], slow = false) {
     }
     const motion = Math.round(Math.max(800, seconds * 1000) * factor)
     const duration = motion + 700 * factor
-    const sampleFrom = motion - Math.min(200 * factor, Math.round(0.2 * motion))
-    return { start, end, motion, duration, sampleFrom, canScore }
+    return { start, end, motion, duration, canScore }
   })
 }
 
