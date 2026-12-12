@@ -1,3 +1,4 @@
+import {publicFiles} from './public-files.mjs'
 import http from 'node:http'
 import path from 'node:path'
 import { stat, readFile } from 'node:fs/promises'
@@ -13,6 +14,7 @@ const server = http.createServer(async (req, res) => {
     const vendor = url.startsWith('/vision/')
     const base = path.join(root, vendor ? 'node_modules/@mediapipe/tasks-vision' : 'public')
     const name = vendor ? url.slice(8) : url === '/' ? 'index.html' : url.slice(1)
+    if(!vendor&&!publicFiles.has(name))throw Error()
     const file = path.resolve(base, name)
     if (!file.startsWith(base + path.sep)) throw Error()
     if (!['HEAD','GET'].includes(req.method)) { res.writeHead(405).end(); return }
