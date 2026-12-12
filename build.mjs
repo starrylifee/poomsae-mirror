@@ -1,4 +1,4 @@
-import {cp, mkdir, rm, stat} from 'node:fs/promises'
+import {cp, mkdir, rm, stat, readFile, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {taegeuk} from './public/taegeuk.js'
 import {dan} from './public/dan.js'
@@ -11,9 +11,18 @@ for(const {id,source,moves} of forms) {
   if (!source.startsWith('https://') || !videos[id]?.startsWith('https://') || !moves.length ||
       moves.some(move=>move.length!==3 || move.some(s=>!s.trim()))) throw Error(id)
 }
-for(const path of ['index.html','privacy.html','assets/pose_landmarker_lite.task','og.png','favicon.svg']) await stat('public/'+path)
+for(const form of taegeuk){
+  const data=JSON.parse(await readFile('public/assets/poses/'+form.id+'.json','utf8'))
+  if(data.marks.length!==form.moves.length||data.marks.some(n=>n!=null&&!data.frames[n]))throw Error(form.id+' reference')
+}
+for(const path of ['style.css','favicon.ico','icon-512.png','index.html','privacy.html','assets/pose_landmarker_lite.task','og.png','favicon.svg']) await stat('public/'+path)
 await rm('dist',{recursive:true,force:true})
 await cp('public', 'dist', {recursive:true})
+const domain=process.env.VERCEL_PROJECT_PRODUCTION_URL
+if(domain && /^[a-z0-9.-]+$/i.test(domain)){
+  const html=await readFile('dist/index.html','utf8')
+  await writeFile('dist/index.html',html.replaceAll('https://poomsae-mirror.vercel.app/', 'https://'+domain+'/'))
+}
 const runtime = 'node_modules/@mediapipe/tasks-vision'
 await mkdir('dist/vision',{recursive:true})
 await cp(runtime + '/vision_bundle.mjs','dist/vision/vision_bundle.mjs')
