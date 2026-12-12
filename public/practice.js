@@ -1,0 +1,186 @@
+import {measure,decode,openTracker} from './analysis.js'
+import {draw} from './skeleton.js'
+import {feedback,bestWindow,summary} from './report.js'
+import {teacherFile} from './teacher-file.js'
+
+const credit='<a target="_blank" rel="noopener noreferrer" href="https://doi.org/10.17632/bjy7vr4xkt.1">QingWei Zheng (2025) · Mendeley Data V1</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>정면 관절 좌표를 초당 15장으로 줄여 동작별로 나눴어요.'
+export function practice({$,mode,direction,showResult}) {
+  let form,idx=0,options,clip,loading=false,error=false,scores=[],ref=null,me=null
+  let active=false,live=null,run=null,play=null,epoch=0,complete=false
+  const custom=new Map()
+  const source=teacherFile($,custom,()=>{scores=Array(form.moves.length).fill(null);goto(idx)})
+  const local=()=>custom.get(form.id)?.[idx]
+  const text=(id,value)=>{$(id).textContent=value}
+  const target=()=>local()||(clip && clip.marks[idx]!=null?decode(clip,clip.marks[idx]):null)
+
+  function render(){
+    const [dir,stance,name]=form.moves[idx]
+    text('count','동작 '+(idx+1)+' / '+form.moves.length)
+    text('mode',mode(options))
+    $('bar').max=form.moves.length;$('bar').value=idx+1
+    text('move',name);$('move').classList.toggle('long',name.length>18)
+    $('direction').innerHTML=direction(dir);text('stance',stance)
+    text('goal','합격 기준 '+options.pass+'점')
+    $('prev').disabled=idx===0||!!run
+    $('next').disabled=!!run
+    text('next',idx===form.moves.length-1?'결과 보기':'다음 동작')
+    ref=target()
+    draw($('ref'),ref)
+    $('replay').hidden=!clip||!!local()||!ref||!!run
+    $('noRef').hidden=!!ref
+    text('noRef',loading?'시범을 불러오고 있어요.':error?'시범을 열지 못했어요. 다시 연습을 열어 주세요.':'교사 시범을 불러와\n기준 자세를 지정해 주세요.')
+    text('refName',local()?'교사 시범':'기준 자세')
+    $('credit').innerHTML=local()?'선생님이 지정한 자세예요. 이 탭에서만 쓸 수 있어요.':clip?credit:'처음 바라본 쪽을 정면으로 표시해요.'
+    $('loadRef').disabled=!!run
+    $('on').disabled=!!live||!!run
+    text('run',run?'연습 멈추기':!live?.ready?options.flow?'순서대로 보기':'카메라 켜기':ref?'비교 시작':options.flow?'순서대로 보기':'기준 지정')
+    $('run').disabled=!!(live&&!live.ready)||loading
+    $('run').classList.toggle('stop',!!run)
+    reading(scores[idx])
+  }
+  function reading(result,description){
+    text('score',result?result.score+'점':'— 점')
+    text('hint',description||(result?feedback(result):!ref?'기준 없이 순서와 방향을 익힐 수 있어요.':!live?.ready?'카메라를 켜면 시범과 내 자세를 비교해요.':'시범과 같은 방향으로 서서 비교를 시작해 보세요.'))
+  }
+  function stopPreview(){
+    cancelAnimationFrame(play);play=null
+    if(ref)draw($('ref'),ref)
+    text('replay','동작 보기')
+  }
+  function preview(){
+    if(play){stopPreview();return}
+    if(!clip||!ref)return
+    const end=clip.marks[idx]
+    const start=clip.marks.slice(0,idx).reverse().find(v=>v!=null)??Math.max(0,end-45)
+    const then=performance.now()
+    text('replay','멈추기')
+    function frame(now){
+      const n=start+Math.floor((now-then)*clip.fps/1800)
+      if(n>=end){stopPreview();return}
+      draw($('ref'),decode(clip,n));play=requestAnimationFrame(frame)
+    }
+    play=requestAnimationFrame(frame)
+  }
+  function pause(){
+    stopPreview()
+    if(run){clearInterval(run.timer);run=null;render()}
+  }
+  function goto(n){
+    pause();idx=n;complete=false;render()
+  }
+  function finish(){
+    pause();off()
+    showResult({scores,summary:summary(scores,form.moves.length,options.pass)})
+  }
+  function next(){
+    if(idx===form.moves.length-1)finish()
+    else goto(idx+1)
+  }
+  function timed(){
+    if(run){pause();return}
+    if(!live?.ready&&!options.flow){on();return}
+    if(!ref&&!options.flow){$('loadRef').click();return}
+    stopPreview()
+    run={begin:performance.now()+(live?.ready?3000:0),samples:[]}
+    run.timer=setInterval(tick,100)
+    complete=false;render();tick()
+  }
+  function tick(){
+    const now=performance.now(),elapsed=now-run.begin
+    if(elapsed<0){text('score',Math.ceil(-elapsed/1000)+'초');text('hint','준비해 주세요. 곧 비교를 시작해요.');return}
+    const left=Math.ceil((5000-elapsed)/1000)
+    if(left>0){
+      const best=bestWindow(run.samples)
+      text('score',best?best.score+'점':left+'초')
+      text('hint',!live?'다음 순서까지 '+left+'초':!ref?'기준이 없어 이 동작은 점수를 매기지 않아요.':left+'초 남았어요. 마지막 자세를 잠시 유지해 주세요.')
+      return
+    }
+    const result=bestWindow(run.samples)
+    if(live)scores[idx]=result
+    if(options.flow&&idx+1<form.moves.length){
+      idx++;run.begin=now;run.samples=[];render();return
+    }
+    pause();complete=true
+    if(options.flow)finish()
+    else{
+      if(!result)reading(null,'자세를 비교하지 못했어요. 전신을 보여 주고 다시 해 보세요.')
+      text('run','다시 비교')
+      if(result)$('next').focus()
+    }
+  }
+  function off(message='팔과 다리가 다 보이게 서세요.'){
+    const old=live;live=null
+    if(old){
+      cancelAnimationFrame(old.raf)
+      old.stream?.getTracks().forEach(t=>t.stop())
+      old.model?.close()
+    }
+    $('camera').srcObject=null;me=null;draw($('me'),null)
+    $('camWait').hidden=false;$('off').hidden=true;$('on').disabled=false
+    text('cameraInfo',message);text('camState','')
+    if(active){pause();render()}
+  }
+  async function on(){
+    if(live||run)return
+    const current=live={}
+    const video=$('camera')
+    text('cameraInfo','카메라와 자세 인식을 준비하고 있어요.')
+    $('off').hidden=false;render()
+    try{
+      if(!navigator.mediaDevices?.getUserMedia)throw new DOMException('','NotFoundError')
+      const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:960},height:{ideal:540},facingMode:'user'}})
+      if(live!==current){stream.getTracks().forEach(t=>t.stop());return}
+      current.stream=stream
+      stream.getVideoTracks()[0].addEventListener('ended',()=>{if(live===current)off('카메라를 다시 연결해 주세요.')},{once:true})
+      video.srcObject=stream
+      await video.play()
+      if(live!==current)return
+      const model=await openTracker()
+      if(live!==current){model.close();return}
+      current.model=model;current.ready=true
+      $('camWait').hidden=true;render();$('run').focus()
+      let last=-1
+      function frame(now){
+        if(live!==current)return
+        try{
+          if(video.readyState>=2&&now-last>=100&&current.time!==video.currentTime){
+            current.time=video.currentTime;last=now
+            me=model.detect(video);draw($('me'),me,true)
+            const value=ref&&measure(me,ref)
+            text('camState',!me?'한 명만 전신이 보이게 서세요.':!ref?'기준 자세를 지정해 주세요.':value?'자세를 인식했어요.':'손목과 발목까지 보여 주세요.')
+            if(run&&now>=run.begin&&now<run.begin+5000)run.samples.push(value)
+          }
+          current.raf=requestAnimationFrame(frame)
+        }catch{off('자세를 읽지 못했어요. 카메라를 다시 켜 주세요.')}
+      }
+      current.raf=requestAnimationFrame(frame)
+    }catch(e){
+      if(live===current)off(e.name==='NotAllowedError'?'주소창에서 카메라를 허용한 뒤 다시 켜 주세요.':e.name==='NotFoundError'?'카메라 연결과 보안 연결을 확인해 주세요.':'카메라를 쓰는 다른 앱을 닫고 다시 켜 주세요.')
+    }
+  }
+  function open(f,n,s){
+    active=true;form=f;idx=n;options=s;complete=false
+    scores=Array(f.moves.length).fill(null);clip=null;error=false
+    const token=++epoch
+    text('formName',f.name)
+    loading=f.id[0]==='t'
+    render()
+    if(loading)fetch('/assets/poses/'+f.id+'.json').then(r=>r.json()).then(data=>{
+      if(data.marks.length!==f.moves.length)throw Error('Invalid motion')
+      if(token===epoch)clip=data
+    }).catch(()=>{if(token===epoch)error=true}).finally(()=>{if(token===epoch){loading=false;render()}})
+  }
+  function stop(){
+    active=false;epoch++;pause();off();source.release()
+    scores=[];ref=clip=null
+  }
+  $('on').onclick=on;$('off').onclick=()=>off()
+  $('replay').onclick=preview;$('prev').onclick=()=>goto(idx-1)
+  $('next').onclick=next;$('run').onclick=timed
+  $('loadRef').onclick=()=>{off();source.open(form,idx)}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&active){off();$('film').pause()}})
+  window.addEventListener('pagehide',()=>{stop();custom.clear()})
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+  window.addEventListener('resize',()=>{if(active){draw($('ref'),ref);draw($('me'),me,true)}})
+  return {open,stop,goto,pause,index:()=>idx,enter:()=>complete?next():timed()}
+}
