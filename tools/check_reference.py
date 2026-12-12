@@ -18,10 +18,11 @@ PROBE = """async ({start, stop, scale}) => {
   const tracker = await openTracker(false)
   const video = document.createElement('video')
   video.muted = true
+  const url = URL.createObjectURL(await fetch('/video.mp4').then(r=>r.blob()))
   await new Promise((resolve, reject) => {
     video.onloadedmetadata = resolve
     video.onerror = () => reject(new Error('H.264 playback unavailable'))
-    video.src = '/video.mp4'
+    video.src = url
   })
   const rows = []
   try {
@@ -31,6 +32,7 @@ PROBE = """async ({start, stop, scale}) => {
         video.onerror = reject
         video.currentTime = (i*2 + 0.4) / 30
       })
+      if (Math.abs(video.currentTime - (i*2 + 0.4) / 30) > .02) throw new Error('Failed seek')
       const pose = tracker.detect(video)
       const row = indices.flatMap(j=>(pose?.p[j] || [0,0,0]).map(x=>Math.round(x*scale)))
       rows.push({id:i,row,ok:!!measure(pose,pose)})
@@ -40,6 +42,7 @@ PROBE = """async ({start, stop, scale}) => {
     tracker.close()
     video.removeAttribute('src')
     video.load()
+    URL.revokeObjectURL(url)
   }
 }"""
 
@@ -81,7 +84,7 @@ def main():
                 page.goto('http://127.0.0.1/')
                 for start, stop in ranges:
                     result = page.evaluate(PROBE, dict(start=start, stop=stop, scale=SCALE))
-                    name = f'check-{n}-{start}'
+                    name = f'pose-{n}-{start}'
                     print(name, result['width'], result['height'], result['duration'])
                     rows = result['rows']
                     print('Comparable frames:', [r['id'] for r in rows if r['ok']])
