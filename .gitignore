@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vercel/
+.env*
+.gitdata/
+.git-first-link
+.work/
+samples/
+*.mp4
+*.mov
+*.webm
+*.y4m
+*.log
+*.zip
