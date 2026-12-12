@@ -24,7 +24,7 @@ header{border-bottom:1px solid var(--line)}
 .outline{background:#fff;border-color:#c6ced9}
 .primary{background:var(--blue);color:white;min-height:2.9em;padding:.68em 1.3em}
 .primary.stop{background:#aa2533}
-main{flex:1;display:grid}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr)}
 main>section{min-width:0}
 #home{display:grid;grid-template-rows:1fr auto;padding-bottom:clamp(18px,4dvh,54px)}
 .hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;position:relative;min-height:350px}
@@ -88,7 +88,7 @@ input,select{max-width:100%;border:1px solid #a1afc4;border-radius:10px;backgrou
 .live h3:before{background:#fa5964}
 canvas,#embed,#demo,.empty,iframe{display:block;position:absolute;inset:0;width:100%;height:100%;border:0}
 #embed{background:#111;z-index:3}
-#demo{object-fit:contain;top:10%;height:78%}
+#demo{object-fit:contain;top:12%;height:72%}
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1em;text-align:center;white-space:pre-line;padding:1em}
 #camWait svg{width:2.7em;height:2.7em;stroke-width:1.4}
 #on,#replay{background:white;color:var(--ink)}
@@ -215,12 +215,14 @@ footer>div{flex-wrap:wrap;justify-content:center;gap:0 .8em;font-size:13px}
 .heading button{font-size:.87rem;padding:.38em}
 .heading .actions{gap:.24rem;width:100%;justify-content:space-between}
 #back{font-size:1.32rem}
-.view{min-height:240px;border-radius:10px}
+.view{min-height:268px;border-radius:10px}
 .views{gap:6px;flex:auto}
 .view h3{font-size:.9em;left:.6em;top:.7em}
 .empty{font-size:.91em;gap:.66em;padding:.6em}
 #off,#replay,#camState{top:auto;bottom:.25rem;right:auto;left:50%;transform:translateX(-50%);font-size:.8em;white-space:nowrap}
 #camState{bottom:3.7em;width:95%;white-space:normal}
+.live:has(#off:not([hidden])) #me{height:82%;top:0}
+.view #demo{height:63%;top:15%}
 #practice:has(#embed:not([hidden])) .views{grid-template-columns:1fr}
 #practice:has(#embed:not([hidden])) .live{min-height:215px}
 aside{gap:.45em}
