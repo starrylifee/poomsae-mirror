@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>품새 거울 · 태권도 품새 연습</title>
+<meta name="description" content="태극 1장부터 일여까지 동작을 따라 하고, 기기 안에서 시범과 내 자세를 비교해요.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website"><meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="앱뜰"><meta property="og:title" content="품새 거울 · 태권도 품새 연습">
+<meta property="og:description" content="시범을 따라 하고 내 자세를 동작별로 비교해요.">
+<meta property="og:image" content="https://poomsae-mirror.vercel.app/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="품새 거울에서 태극 품새를 고르는 화면">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
+</head><body>
+<header><div class="wrap bar">
+<button id="brand" aria-label="품새 거울 홈"><img width="40" height="40" src="/taegeuk.svg" alt="">품새 거울</button>
+<nav><button id="help"><i data-icon="help"></i>이용 방법</button><button class="outline" id="teacher"><i data-icon="settings"></i>교사 설정</button></nav>
+</div></header>
+<main class="wrap">
+<section id="home">
+  <div class="hero">
+    <div class="intro">
+      <div class="kicker"><span class="belt"></span>태권도 품새 연습</div>
+      <h1 id="title">태극 1장</h1>
+      <p id="meta"></p>
+      <div class="actions"><button class="primary" id="start">연습 시작 <i data-icon="arrow"></i></button>
+      <a id="watch" target="_blank" rel="noopener noreferrer"><i data-icon="play"></i>시범 영상<i data-icon="external"></i></a></div>
+    </div>
+    <img class="art" src="/dobok.svg" alt="큰 태극 앞에서 옆차기를 하는 도복 차림 수련자">
+  </div>
+  <div class="library">
+    <div class="tabs"><button id="kup">태극 품새</button><button id="dan">유단자 품새</button>
+    <button id="sequence"><i data-icon="list"></i>동작 순서</button></div>
+    <div id="choices" aria-label="연습할 품새"></div>
+  </div>
+</section>
+<section id="settings" hidden>
+  <div class="row"><h1>교사 설정</h1><button id="discard"><i data-icon="back"></i>학생 화면</button></div>
+  <div class="settings-grid">
+   <div class="forms"><div class="row"><h2>연습할 품새</h2><button id="all">모두 선택</button></div>
+    <div id="allowed"></div>
+   </div>
+   <div class="rules">
+    <h2>합격 기준</h2>
+    <div class="number"><input type="number" id="pass" min="1" max="100" required inputmode="numeric" aria-label="합격 기준 점수">점</div>
+    <h2>연습 방식</h2>
+    <div class="seg"><button id="one">한 동작씩</button><button id="flow">이어서</button></div>
+    <p id="modeInfo"></p>
+   </div>
+  </div>
+  <div class="row setup"><p id="settingInfo" role="status"></p>
+   <div class="actions"><button id="copy" class="outline"><i data-icon="link"></i>수업 링크 복사</button><button id="save" class="primary">설정 적용</button></div>
+  </div>
+</section>
+<section id="practice" hidden>
+  <div class="row heading">
+    <button id="back"><i data-icon="back"></i><span id="formName"></span></button>
+    <div class="actions"><button id="steps"><i data-icon="list"></i>동작 순서</button>
+    <button id="loadRef" class="outline"><i data-icon="folder"></i>교사 시범 불러오기</button></div>
+  </div>
+  <div class="studio">
+   <div class="views">
+    <div class="view sample">
+     <h3 id="refName">기준 자세</h3>
+     <canvas id="ref" aria-label="시범 자세 도식"></canvas>
+     <div class="empty" id="noRef"></div>
+     <button id="replay"><i data-icon="play"></i>동작 보기</button>
+    </div>
+    <div class="view live">
+      <h3>내 자세</h3><button id="off" hidden>카메라 끄기</button>
+      <video id="camera" muted playsinline hidden></video><canvas id="me" aria-label="내 자세 도식"></canvas>
+      <div class="empty" id="camWait"><i data-icon="camera"></i><span id="cameraInfo">팔과 다리가 다 보이게 서세요.</span><button id="on">카메라 켜기</button></div>
+      <span id="camState" role="status"></span>
+    </div>
+   </div>
+   <aside>
+    <div class="row"><b id="count"></b><small id="mode"></small></div>
+    <progress id="bar"></progress>
+    <h2 id="move"></h2><div class="attributes"><span id="direction"></span><span id="stance"></span></div>
+    <div class="scoreArea" aria-live="polite"><div class="row"><strong id="score"></strong><span id="goal"></span></div><p id="hint"></p></div>
+   </aside>
+  </div>
+  <div class="bottom row">
+    <div id="credit"></div>
+    <div class="actions"><button id="prev" class="outline">이전</button><button id="run" class="primary">비교 시작</button><button id="next" class="outline">다음</button></div>
+  </div>
+</section>
+</main>
+<footer class="wrap row">
+ <span><i data-icon="shield"></i>카메라 영상은 저장하거나 전송하지 않아요.</span>
+ <div><span><a href="https://apptteul.vercel.app/" target="_blank" rel="noopener noreferrer">앱뜰</a>의 교육용 앱</span><a href="/privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a><a href="https://apptteul.vercel.app/terms" target="_blank" rel="noopener noreferrer">이용약관</a></div>
+</footer>
+<dialog id="modal"><div class="row"><h2 id="dialogTitle"></h2><button id="close" aria-label="닫기"><i data-icon="close"></i></button></div>
+<div id="content"></div></dialog>
+<dialog id="source">
+ <div class="row"><h2>교사 시범 불러오기</h2><button id="sourceClose" aria-label="닫기"><i data-icon="close"></i></button></div>
+ <p>선생님이 직접 찍은 영상에서 동작이 끝나는 순간을 골라 주세요. 이 기기에서만 처리해요.</p>
+ <input type="file" id="file" accept="video/mp4,video/webm,video/quicktime">
+ <video id="film" muted controls playsinline preload="auto" hidden></video>
+ <div class="row choose"><select id="markIndex" aria-label="기준으로 쓸 동작"></select><button id="mark" class="primary" disabled>이 자세 지정</button></div>
+ <p id="fileInfo" role="status"></p>
+ <div class="row"><button id="clear">교사 기준 지우기</button><button id="done" class="outline">연습으로 돌아가기</button></div>
+</dialog>
+<noscript>자바스크립트를 켜고 다시 열어 주세요.</noscript>
+</body></html>
