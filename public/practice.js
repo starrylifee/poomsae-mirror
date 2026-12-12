@@ -5,7 +5,7 @@ import {feedback,bestWindow,summary} from './report.js'
 import {teacherFile} from './teacher-file.js'
 
 const credit='<a target="_blank" rel="noopener noreferrer" href="https://doi.org/10.17632/bjy7vr4xkt.1">QingWei Zheng (2025) · Mendeley Data V1</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>정면 관절 좌표를 초당 15장으로 줄여 동작별로 나눴어요.'
-export function practice({$,mode,direction,showResult}) {
+export function practice({$,mode,direction,showResult,locked}) {
   let form,idx=0,options,clip,loading=false,error=false,scores=[],ref=null,me=null
   let active=false,live=null,run=null,play=null,epoch=0,complete=false
   let watching=false,demoUrl=null,demoRecord=null
@@ -47,7 +47,10 @@ export function practice({$,mode,direction,showResult}) {
   function render(){
     const [dir,stance,name]=form.moves[idx]
     text('count','동작 '+(idx+1)+' / '+form.moves.length)
+    const fixed=watching||locked||!!run
     text('mode',watching?'따라 하기':mode(options))
+    $('mode').disabled=fixed
+    $('mode').setAttribute('aria-label',watching?'따라 하기':mode(options)+(fixed?'':' · '+(options.flow?'한 동작씩':'이어서')+' 연습으로 바꾸기'))
     $('bar').max=form.moves.length;$('bar').value=idx+1
     text('move',name);$('move').classList.toggle('long',name.length>18)
     $('direction').innerHTML=direction(dir);text('stance',stance)
@@ -93,7 +96,7 @@ export function practice({$,mode,direction,showResult}) {
     text('replay','멈추기')
     if(demoRecord&&!demo.hidden){
       const record=demoRecord,prev=custom.get(form.id)?.[idx-1]
-      const start=prev?.file===record.file&&prev.time<record.time?prev.time:record.time-2
+      const start=prev?.file===record.file&&prev.time<record.time?Math.max(record.time-2,prev.time):record.time-2
       demo.currentTime=Math.max(0,start)
       demo.playbackRate=.7
       demo.play().catch(()=>{if(record===demoRecord)stopPreview()})
@@ -107,9 +110,9 @@ export function practice({$,mode,direction,showResult}) {
     if(!clip||local()){stopPreview();return}
     const end=clip.marks[idx]
     const start=idx===0?0:clip.marks[idx-1]??Math.max(0,end-12)
-    const then=performance.now()
+    const then=performance.now(),rate=run?Math.max((end-start)/2600,clip.fps/1800):clip.fps/1800
     function frame(now){
-      const n=start+Math.floor((now-then)*clip.fps/1800)
+      const n=start+Math.floor((now-then)*rate)
       if(n>=end){stopPreview();return}
       draw($('ref'),decode(clip,n));play=requestAnimationFrame(frame)
     }
@@ -163,7 +166,7 @@ export function practice({$,mode,direction,showResult}) {
     else{
       if(!result)reading(null,'자세를 비교하지 못했어요. 전신을 보여 주고 다시 해 보세요.')
       text('run','다시 비교')
-      if(result)$('next').focus()
+      if(result)$('next').focus({preventScroll:true})
     }
   }
   function off(message='전신이 보이게 서 주세요.'){
@@ -220,7 +223,7 @@ export function practice({$,mode,direction,showResult}) {
     }
   }
   function open(f,n,s,watch=false){
-    active=true;form=f;idx=n;options=s;complete=false
+    active=true;form=f;idx=n;options={...s};complete=false
     scores=Array(f.moves.length).fill(null);clip=null;error=false
     const token=++epoch
     text('formName',f.name)
@@ -238,6 +241,7 @@ export function practice({$,mode,direction,showResult}) {
     active=false;epoch++;pause();off();source.release();player(false);showTeacher(null);custom.clear()
     scores=[];ref=clip=null
   }
+  $('mode').onclick=()=>{if(!locked&&!run&&!watching){options.flow=!options.flow;complete=false;render()}}
   $('on').onclick=on;$('off').onclick=()=>off()
   $('replay').onclick=preview;$('prev').onclick=()=>goto(idx-1)
   $('next').onclick=next;$('run').onclick=timed
@@ -247,5 +251,5 @@ export function practice({$,mode,direction,showResult}) {
   window.addEventListener('pagehide',()=>{stop();custom.clear()})
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   window.addEventListener('resize',()=>{if(active){draw($('ref'),ref);draw($('me'),me,true)}})
-  return {open,stop,goto,pause,index:()=>idx,enter:()=>complete?next():timed()}
+  return {open,stop,goto,pause,restart:()=>{scores=Array(form.moves.length).fill(null);goto(0)},index:()=>idx,enter:()=>complete?next():timed()}
 }
