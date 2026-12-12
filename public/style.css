@@ -98,7 +98,10 @@ canvas,#embed,#demo,.empty,iframe{display:block;position:absolute;inset:0;width:
 #camState{font-size:.9rem;text-align:center;background:var(--ink)}
 aside{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:.8rem;padding:.35rem 0;min-width:0}
 #count{font-size:1.12rem;color:var(--blue)}
-small{font-size:.95em;color:var(--muted)}
+#mode{font-size:.94em;color:var(--muted);min-height:44px;padding:.4em .55em}
+#mode:enabled{color:var(--blue);border-color:var(--line)}
+#mode:enabled:after{content:"⇄";font-size:1.08em}
+#mode:disabled{opacity:1;padding:0}
 progress{width:100%;height:7px;display:block;border:none;appearance:none;background:var(--wash);border-radius:4px;overflow:hidden}
 progress::-webkit-progress-bar{background:var(--wash)}
 progress::-webkit-progress-value{background:var(--blue)}
@@ -226,8 +229,12 @@ footer>div{flex-wrap:wrap;justify-content:center;gap:0 .8em;font-size:13px}
 #practice:has(#embed:not([hidden])) .views{grid-template-columns:1fr}
 #practice:has(#embed:not([hidden])) .live{min-height:215px}
 aside{gap:.45em}
+aside .row{flex-wrap:wrap;gap:.25em}
+#mode:enabled{padding:.25em .44em}
+#mode:enabled:after{display:none}
+#mode:disabled{min-height:0}
 #move,#move.long{font-size:1.25rem}
-.attributes,#count,#goal,small{font-size:.9rem}
+.attributes,#count,#goal,#mode{font-size:.9rem}
 #score{font-size:1.6rem}
 .scoreArea .row{align-items:flex-start;flex-direction:column;gap:.15em}
 #hint{font-size:.93rem;margin-top:.3em}
