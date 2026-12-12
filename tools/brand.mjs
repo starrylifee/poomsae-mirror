@@ -2,7 +2,7 @@
 // 카메라나 개인정보가 없는 1200×462 JPEG를 .work/scene.jpg에 두면 OG도 생성한다.
 import { execFileSync } from 'node:child_process'
 import {
-  copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
+  copyFileSync, readdirSync, statSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   realpathSync, writeFileSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -31,9 +31,12 @@ const cards = withScene ? readJson('og-cards.json') : {}
 mkdirSync(work, { recursive: true })
 const stage = mkdtempSync(join(work, 'brand-'))
 const saveJson = (name, data) => writeFileSync(join(stage, name), JSON.stringify(data, null, 2))
-const copy = name => cpSync(join(source, name), join(stage, name), {
-  recursive: true, dereference: true,
-})
+function copy(name) {
+  const from=join(source,name), to=join(stage,name)
+  if(!statSync(from).isDirectory())return copyFileSync(from,to)
+  mkdirSync(to,{recursive:true})
+  for(const child of readdirSync(from))copy(join(name,child))
+}
 for (const file of ['build.mjs', 'lint.mjs', 'categories.json', 'parts', 'fonts']) copy(file)
 
 // 기존 브랜드 도구의 설치본이 잠금 파일과 같으면 필요한 렌더러만 복사한다.
